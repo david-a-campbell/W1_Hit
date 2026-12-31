@@ -1,8 +1,26 @@
-# W1 Hit
+# 🎛 W1 Hit
+### An AI-powered MIDI rhythm generator with Ableton Live integration
 
-Generate an eight-bar, single-voice drum rhythm directly in an Ableton Live MIDI clip. W1 Hit includes a trained model and MIDI seeds; you do not need to train a model to use it. Generation runs locally on your CPU, without an API key or subscription.
+**Music is defined as a sound that repeats.**  
+**Rhythm shares the same definition and thus is the basis of all music.**
 
-[Download W1 Hit 1.0.0](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.0.0/W1_Hit-1.0.0.zip) · [Watch the setup demo](https://www.youtube.com/watch?v=ORlLNOC8kSM)
+## 🎥 Watch W1 Hit in Action
+
+[![Watch Demo](assets/images/youtube.png)](https://www.youtube.com/watch?v=ORlLNOC8kSM)
+
+![W1 Hit Interface](assets/images/w1_hit_annotated.png)
+
+🇯🇲 Example songs created with W1 Hit:  
+[Riddim 1](https://drive.google.com/file/d/1S0ALTq5Npl47KQ3VaoLrNTd0RcNZU6xY/view?usp=sharing)
+[Riddim 2](https://drive.google.com/file/d/1A7YmxghzXO1f03oh6YUJPuZ4DZBoisaK/view?usp=sharing)
+[Riddim 3](https://drive.google.com/file/d/1oqbPUerFjXpN8j4oxPI2FK8zR71hyeVt/view?usp=sharing)
+[Riddim 4](https://drive.google.com/file/d/1FmriT6fvw6RxeZCmze80KoW9syu1PVDR/view?usp=sharing)
+[Riddim 5](https://drive.google.com/file/d/1nlN0NuU6IPopbJdtyPBtL-_8HsqvXh_g/view?usp=sharing)
+[Riddim 6](https://drive.google.com/file/d/1pScFUl_QNvKAiv-LaRbAAddNdTEqn_rS/view?usp=sharing)
+
+W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Live MIDI clip. A trained model and MIDI seeds are included. Generation runs locally on your CPU, without an API key or subscription.
+
+[Download W1 Hit 1.0.0](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.0.0/W1_Hit-1.0.0.zip)
 
 ## Setup
 
@@ -59,21 +77,6 @@ The seed comes from a random pitch lane in the bundled MIDI files, **not from th
 For detailed errors, open the device's Max editor and the **Max Console**.
 
 The macOS installer and generation workflow were tested in Live 12.4.6. The device also loaded in Live 11.3.43. Windows installation remains untested.
-
-<details>
-<summary>Demos and example songs</summary>
-
-[Watch W1 Hit in action](https://www.youtube.com/watch?v=ORlLNOC8kSM)
-
-🇯🇲 Example songs created with W1 Hit:
-[Riddim 1](https://drive.google.com/file/d/1S0ALTq5Npl47KQ3VaoLrNTd0RcNZU6xY/view?usp=sharing)
-[Riddim 2](https://drive.google.com/file/d/1A7YmxghzXO1f03oh6YUJPuZ4DZBoisaK/view?usp=sharing)
-[Riddim 3](https://drive.google.com/file/d/1oqbPUerFjXpN8j4oxPI2FK8zR71hyeVt/view?usp=sharing)
-[Riddim 4](https://drive.google.com/file/d/1FmriT6fvw6RxeZCmze80KoW9syu1PVDR/view?usp=sharing)
-[Riddim 5](https://drive.google.com/file/d/1nlN0NuU6IPopbJdtyPBtL-_8HsqvXh_g/view?usp=sharing)
-[Riddim 6](https://drive.google.com/file/d/1pScFUl_QNvKAiv-LaRbAAddNdTEqn_rS/view?usp=sharing)
-
-</details>
 
 <details>
 <summary>Training and development</summary>

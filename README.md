@@ -8,8 +8,6 @@
 
 [![Watch Demo](assets/images/youtube.png)](https://www.youtube.com/watch?v=ORlLNOC8kSM)
 
-![W1 Hit Interface](assets/images/w1_hit_annotated.png)
-
 🇯🇲 Example songs created with W1 Hit:  
 [Riddim 1](https://drive.google.com/file/d/1S0ALTq5Npl47KQ3VaoLrNTd0RcNZU6xY/view?usp=sharing)
 [Riddim 2](https://drive.google.com/file/d/1A7YmxghzXO1f03oh6YUJPuZ4DZBoisaK/view?usp=sharing)

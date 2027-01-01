@@ -24,6 +24,22 @@ def run(args, **kwargs):
         raise RuntimeError(f'{Path(str(args[0])).name} failed (exit {result.returncode}); see output above')
 
 
+def notarize(artifact):
+    credentials = ['--apple-id', os.environ['APPLE_ID'], '--password', os.environ['APPLE_APP_PASSWORD'],
+                   '--team-id', os.environ['APPLE_TEAM_ID']]
+    result = subprocess.run(['xcrun', 'notarytool', 'submit', str(artifact), *credentials,
+                             '--wait', '--output-format', 'json'], capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError('Notarization submission failed: ' + result.stderr)
+    report = json.loads(result.stdout)
+    print('Apple notarization:', report.get('status'), report.get('id'), flush=True)
+    if report.get('status') != 'Accepted':
+        run(['xcrun', 'notarytool', 'log', report['id'], *credentials])
+        raise RuntimeError('Apple rejected the installer; see notarization report above')
+    run(['xcrun', 'stapler', 'staple', artifact])
+    run(['xcrun', 'stapler', 'validate', artifact])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version', required=True)
@@ -52,8 +68,16 @@ def main():
               '--specpath', work, '--workpath', work / 'pyinstaller-work']
     run(common + ['--onedir', '--name', 'w1-hit-inference', '--distpath', work / 'runtime',
                   '--exclude-module', 'tkinter', *signing, infer / 'inference.py'], cwd=ROOT)
-    shutil.copytree(work / 'runtime/w1-hit-inference', payload / 'runtime/w1-hit-inference')
+    shutil.copytree(work / 'runtime/w1-hit-inference', payload / 'runtime/w1-hit-inference', symlinks=True)
     runtime = payload / 'runtime/w1-hit-inference' / ('w1-hit-inference.exe' if sys.platform == 'win32' else 'w1-hit-inference')
+    if sys.platform == 'darwin':
+        # PyInstaller signs the Python library, but its onedir framework also
+        # needs its resource seal before Apple's recursive archive validation.
+        for framework in sorted(runtime.parent.rglob('*.framework'), key=lambda p: len(p.parts), reverse=True):
+            if framework.is_dir() and not framework.is_symlink():
+                run(['codesign', '--force', '--options', 'runtime',
+                     *(['--timestamp'] if identity else []), '--sign', identity or '-', framework])
+                run(['codesign', '--verify', '--deep', '--strict', framework])
     with tempfile.TemporaryDirectory(prefix='w1-hit-runtime-check-') as temp:
         env = {**os.environ, 'W1_HIT_DEVICE_ROOT': str(payload), 'W1_HIT_USER_DATA': temp}
         run([runtime, '--self-test'], env=env)
@@ -61,7 +85,7 @@ def main():
     # sees these binaries directly, it rewrites their dylib paths for the app
     # bundle, breaking the runtime once copied into the User Library.
     payload_archive = work / 'payload.tar.gz'
-    with tarfile.open(payload_archive, 'w:gz', dereference=True) as archive:
+    with tarfile.open(payload_archive, 'w:gz', dereference=False) as archive:
         archive.add(payload, arcname='W1_Hit')
     # Installer itself only needs stdlib/Tk; do not freeze a second copy of torch.
     run(common + ['--windowed', '--onefile' if sys.platform == 'win32' else '--onedir',
@@ -84,9 +108,7 @@ def main():
         if identity:
             run(['codesign', '--force', '--timestamp', '--sign', identity, artifact])
         if os.environ.get('APPLE_ID') and os.environ.get('APPLE_APP_PASSWORD') and os.environ.get('APPLE_TEAM_ID'):
-            run(['xcrun', 'notarytool', 'submit', artifact, '--apple-id', os.environ['APPLE_ID'],
-                 '--password', os.environ['APPLE_APP_PASSWORD'], '--team-id', os.environ['APPLE_TEAM_ID'], '--wait'])
-            run(['xcrun', 'stapler', 'staple', artifact])
+            notarize(artifact)
     else:
         exe = work / 'installer/W1 Hit Installer.exe'
         run([exe, '--self-test'])

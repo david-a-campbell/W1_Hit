@@ -115,7 +115,8 @@ def install(payload, library):
     backup = None
     stage = Path(tempfile.mkdtemp(prefix='.w1-hit-install-', dir=parent))
     try:
-        shutil.copytree(payload, stage / 'W1_Hit', symlinks=False)
+        # Framework symlinks are part of the signed macOS runtime layout.
+        shutil.copytree(payload, stage / 'W1_Hit', symlinks=True)
         migrated = preserve_midi(target, manifest)
         user_midi_dir().mkdir(parents=True, exist_ok=True)
         old_cache = target / 'w1_hit_infer/Loader/seed_input_cache.pt'

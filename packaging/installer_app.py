@@ -47,6 +47,11 @@ def self_test():
             raise RuntimeError('Installed runtime failed its model-loading check:\n' + check.stderr)
         report = json.loads(check.stdout)
         assert Path(report['device_root']).resolve() == Path(result['device']).resolve()
+        if sys.platform == 'darwin':
+            for framework in runtime.parent.rglob('*.framework'):
+                verified = subprocess.run(['codesign', '--verify', '--deep', '--strict', str(framework)], capture_output=True, text=True)
+                if verified.returncode:
+                    raise RuntimeError('Installed framework signature is invalid:\n' + verified.stderr)
         print(json.dumps({'ok': True, 'install_upgrade_migration': True, 'installed_runtime': True}))
 
 

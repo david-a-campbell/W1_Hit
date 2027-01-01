@@ -95,6 +95,22 @@ class UserMidiTests(unittest.TestCase):
                 install(p, library)
         self.assertEqual((target / 'w1_hit.js').read_text(), 'original')
 
+    def test_install_preserves_signed_framework_layout(self):
+        p = payload(self.root)
+        framework = p / 'runtime/w1-hit-inference/_internal/Python.framework'
+        version = framework / 'Versions/3.11'
+        version.mkdir(parents=True)
+        (version / 'Python').write_bytes(b'signed library')
+        (framework / 'Versions/Current').symlink_to('3.11', target_is_directory=True)
+        (framework / 'Python').symlink_to('Versions/Current/Python')
+        library = self.root / 'Library'
+        library.mkdir()
+        result = install(p, library)
+        installed = Path(result['device']) / framework.relative_to(p)
+        self.assertTrue((installed / 'Versions/Current').is_symlink())
+        self.assertTrue((installed / 'Python').is_symlink())
+        self.assertEqual((installed / 'Python').read_bytes(), b'signed library')
+
     def test_missing_library_does_not_create_wrong_installation(self):
         with self.assertRaisesRegex(RuntimeError, 'existing Ableton'):
             install(payload(self.root), self.root / 'missing')

@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from zipfile import ZipFile
 
@@ -56,12 +57,18 @@ def main():
     with tempfile.TemporaryDirectory(prefix='w1-hit-runtime-check-') as temp:
         env = {**os.environ, 'W1_HIT_DEVICE_ROOT': str(payload), 'W1_HIT_USER_DATA': temp}
         run([runtime, '--self-test'], env=env)
+    # Keep the signed runtime opaque to the installer's PyInstaller pass. If it
+    # sees these binaries directly, it rewrites their dylib paths for the app
+    # bundle, breaking the runtime once copied into the User Library.
+    payload_archive = work / 'payload.tar.gz'
+    with tarfile.open(payload_archive, 'w:gz', dereference=True) as archive:
+        archive.add(payload, arcname='W1_Hit')
     # Installer itself only needs stdlib/Tk; do not freeze a second copy of torch.
     run(common + ['--windowed', '--onefile' if sys.platform == 'win32' else '--onedir',
                   '--name', 'W1 Hit Installer', '--distpath', work / 'installer',
                   '--paths', ROOT / 'packaging', '--hidden-import', 'user_data',
                   '--exclude-module', 'torch', '--exclude-module', 'numpy', '--exclude-module', 'mido',
-                  '--add-data', f'{payload}{os.pathsep}payload', *signing,
+                  '--add-data', f'{payload_archive}{os.pathsep}.', *signing,
                   ROOT / 'packaging/installer_app.py'], cwd=ROOT)
     if sys.platform == 'darwin':
         app = work / 'installer/W1 Hit Installer.app'

@@ -1,8 +1,11 @@
 """Small native-window installer; dependencies are already inside the payload."""
 from pathlib import Path
+from contextlib import contextmanager
 import json
 import os
 import sys
+import subprocess
+import tarfile
 import tempfile
 import threading
 
@@ -13,9 +16,20 @@ else:
 from installer_core import install, library_candidates, validate_payload
 
 
+@contextmanager
+def installer_payload():
+    archive = RESOURCES / 'payload.tar.gz'
+    if archive.is_file():
+        with tempfile.TemporaryDirectory(prefix='w1-hit-payload-') as temp:
+            with tarfile.open(archive, 'r:gz') as bundle:
+                bundle.extractall(temp, filter='data')
+            yield validate_payload(Path(temp) / 'W1_Hit')
+    else:
+        yield validate_payload(RESOURCES / 'payload')
+
+
 def self_test():
-    payload = validate_payload(RESOURCES / 'payload')
-    with tempfile.TemporaryDirectory(prefix='W1 Hit installer test ') as temp:
+    with installer_payload() as payload, tempfile.TemporaryDirectory(prefix='W1 Hit installer test ') as temp:
         os.environ['W1_HIT_USER_DATA'] = str(Path(temp) / 'personal')
         library = Path(temp) / 'User Library'
         library.mkdir()
@@ -25,7 +39,15 @@ def self_test():
         result = install(payload, library)
         assert (Path(result['user_midi']) / custom.name).read_bytes() == b'private user seed for migration test'
         assert result['backup'] and Path(result['backup']).exists()
-        print(json.dumps({'ok': True, 'install_upgrade_migration': True}))
+        runtime = Path(result['device']) / 'runtime/w1-hit-inference' / ('w1-hit-inference.exe' if sys.platform == 'win32' else 'w1-hit-inference')
+        env = dict(os.environ)
+        env.pop('W1_HIT_DEVICE_ROOT', None)
+        check = subprocess.run([str(runtime), '--self-test'], env=env, capture_output=True, text=True)
+        if check.returncode:
+            raise RuntimeError('Installed runtime failed its model-loading check:\n' + check.stderr)
+        report = json.loads(check.stdout)
+        assert Path(report['device_root']).resolve() == Path(result['device']).resolve()
+        print(json.dumps({'ok': True, 'install_upgrade_migration': True, 'installed_runtime': True}))
 
 
 def main():
@@ -52,7 +74,9 @@ def main():
     ttk.Label(frame, textvariable=status, wraplength=590).pack(anchor='w', pady=16)
     results = []
     def worker(destination):
-        try: results.append((True, install(RESOURCES / 'payload', destination)))
+        try:
+            with installer_payload() as payload:
+                results.append((True, install(payload, destination)))
         except Exception as exc: results.append((False, str(exc)))
     def poll():
         if not results:

@@ -65,7 +65,7 @@ The seed comes from a random pitch lane in the bundled or personal MIDI files, *
 | Variation | Sets how much of the seed can change. |
 | Temperature | Controls sampling randomness. |
 | Iterations | Sets the number of refinement passes. Zero uses one pass when Variation is active. |
-| Voice Select | Uses the next incoming drum note to choose the output pitch. |
+| Voice Select | Turn on, then play a note to choose a MIDI lane. |
 | Raw | Plays the current source lane with its original timing, note lengths and velocities. All three knobs reset and stay disabled until you switch Raw off to restore the cleaned seed. |
 | Next Rhythm | Picks a fresh source without model inference and resets the knobs. |
 

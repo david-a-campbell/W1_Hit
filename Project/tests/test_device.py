@@ -54,7 +54,9 @@ class DeviceTests(unittest.TestCase):
         # MIDI through, Next Rhythm → Node → Live, Voice Select and silent dial resets.
         for path in [(1, 2), (10, 3, 8, 6, 4), (22, 15, 14, 12, 13, 3), (10, 50, 18), (10, 50, 21), (10, 50, 23),
                      (18, 51, 60, 61, 52, 21), (18, 51, 60, 61, 52, 23), (10, 54, 60, 61, 52),
-                     (56, 57, 3), (56, 58, 59, 18), (56, 60, 61, 52)]:
+                     (56, 57, 3), (56, 58, 59, 18), (56, 60, 61, 52),
+                     (4, 3), (6, 62, 63, 64, 56), (63, 65, 18),
+                     (63, 66, 23), (63, 67, 21)]:
             for a, b in zip(path, path[1:]):
                 self.assertIn((f'obj-{a}', f'obj-{b}'), edges)
         self.assertEqual(self.boxes['obj-50']['text'], 'set 0')

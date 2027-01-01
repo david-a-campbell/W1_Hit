@@ -1,89 +1,141 @@
-// clipcmd_to_live.js  (Max JS, NOT node.script)
-//
-// Use with wiring:
-//   [node.script w1_hit.js] (LEFT outlet)
-//        |
-//     [route clipcmd]          <-- strips "clipcmd"
-//        |
-//   [js clipcmd_to_live.js]
-//
-// Expects messages AFTER route:
-//   remove_notes_extended 0 127 0 9999
-//   add_new_notes {"notes":[...]}   (JSON string)
-//   (optional) reset
-
+// Max JS runs on Live's side of the asynchronous Node bridge.
+// Observers only read notes. Only explicit device commands can write them.
 autowatch = 1;
 outlets = 1;
 
-var clip = null;
+var history = [];
+var pitch = 36;
+var active = null;
+var pending = null;
+var viewObserver = null;
+var noteObserver = null;
+var refresh = new Task(reconcile, this);
 
-function ensure_clip() {
-  if (!clip) {
-    clip = new LiveAPI("live_set view detail_clip");
-  }
+function changed() {
+    // A lane replacement can generate separate remove and add notifications.
+    refresh.cancel();
+    refresh.schedule(25);
 }
 
-function reset() {
-  clip = null;
-  post("[clipcmd_to_live] reset\n");
-}
-
-// Add anywhere in clipcmd_to_live.js
-
-function get_playing_position() {
-  ensure_clip();
-
-  var live_api = new LiveAPI("live_set view detail_clip");
-  try {
-    var v = live_api.get("playing_position"); // returns [number]
-    var beat = (v && v.length) ? v[0] : 0.0;
-    outlet(0, "playing_position", beat);
-  } catch (e) {
-    post("[clipcmd_to_live] get_playing_position error: " + e + "\n");
-    outlet(0, "playing_position", 0.0);
-  }
-}
-
-function remove_notes_pitch_span(pitch, time_lo, time_hi) {
-  ensure_clip();
-
-  var p = Math.max(0, Math.min(127, Math.floor(Number(pitch))));
-  var tlo = Math.max(0, Number(time_lo));
-  var thi = Number(time_hi);
-  if (!isFinite(p) || !isFinite(tlo) || !isFinite(thi)) return;
-  if (thi < tlo) thi = tlo;
-
-  var live_api = new LiveAPI("live_set view detail_clip");
-  var time_span = thi - tlo;
-
-  // delete only one pitch lane
-  live_api.call("remove_notes_extended", p, 1, tlo, time_span);
-}
-
-// Called as: add_new_notes "<json string>"
-// where json is either {"notes":[...]} or [...]
-function add_new_notes(payloadStr) {
-  ensure_clip();
-
-  if (payloadStr === undefined) {
-    post("[clipcmd_to_live] add_new_notes: missing payload\n");
-    return;
-  }
-
-	var live_api = new LiveAPI("live_set view detail_clip");
-  try {
-    var payload = JSON.parse(payloadStr);
-
-    // Support both {"notes":[...]} and [...]
-    if (payload && payload.notes) {
-		live_api.call("add_new_notes", payload);
-    } else if (Array.isArray(payload)) {
-		live_api.call("add_new_notes", {"notes" : payload});
-    } else {
-      post("[clipcmd_to_live] add_new_notes: payload must be {notes:[...]} or [...]\n");
+function snapshot() {
+    var clip = new LiveAPI("live_set view detail_clip");
+    var id = Number(clip.id);
+    if (!id || !Number(clip.get("is_midi_clip"))) return null;
+    var result = clip.call("get_notes_extended", pitch, 1, 0, 9999);
+    if (result instanceof Array && result[0] === "dictionary") {
+        result = new Dict(result[1]).stringify();
     }
-  } catch (e2) {
-    post("[clipcmd_to_live] add_new_notes JSON parse error: " + e2 + "\n");
-    post("[clipcmd_to_live] payloadStr: " + payloadStr + "\n");
-  }
+    if (!result || !result.notes) result = JSON.parse(String(result));
+    if (!result || !Array.isArray(result.notes)) throw Error("Cannot read MIDI notes");
+    var rows = result.notes.map(function(n) {
+        return JSON.stringify([n.start_time, n.duration, n.velocity, n.mute,
+            n.probability, n.velocity_deviation, n.release_velocity]);
+    });
+    return {clip: clip, lane: id + ":" + pitch, pattern: JSON.stringify(rows.sort()),
+            ids: JSON.stringify(result.notes.map(function(n) { return n.note_id; }).sort())};
+}
+
+function same(a, b) {
+    return a && b && a.lane === b.lane && a.pattern === b.pattern && a.ids === b.ids;
+}
+
+function match(state) {
+    if (!state || state.pattern === "[]") return 0;
+    var candidates = history.filter(function(entry) {
+        return entry.lane === state.lane && entry.pattern === state.pattern;
+    });
+    var exact = candidates.filter(function(entry) { return entry.ids === state.ids; });
+    // Live can assign new IDs on redo. Only fall back to unique content.
+    if (exact.length) candidates = exact;
+    if (!candidates.length) return 0;
+    var latest = candidates[candidates.length - 1];
+    for (var i = 0; i < candidates.length; i++) {
+        if (candidates[i].source !== latest.source || candidates[i].raw !== latest.raw) return 0;
+    }
+    return latest.token;
+}
+
+function follow(state) {
+    var id = state ? Number(state.clip.id) : 0;
+    if (noteObserver && Number(noteObserver.id) === id && id) return;
+    if (noteObserver) noteObserver.property = "";
+    noteObserver = null;
+    if (id) {
+        noteObserver = new LiveAPI(changed, "id " + id);
+        noteObserver.property = "notes";
+    }
+}
+
+function restore(state) {
+    active = state;
+    pending = null;
+    var token = match(state);
+    if (state) state.token = token;
+    outlet(0, "restore_seed", token);
+}
+
+function reconcile() {
+    try {
+        var state = snapshot();
+        follow(state);
+        if (!same(active, state) && (state || active)) restore(state);
+    } catch (error) {
+        restore(null);
+        post("[w1_hit] " + error + "\n");
+    }
+}
+
+function select_pitch(value) {
+    pitch = Number(value);
+    reconcile();
+}
+
+function begin_source(token, value) {
+    pitch = Number(value);
+    try {
+        if (!viewObserver) {
+            viewObserver = new LiveAPI(changed, "live_set view");
+            viewObserver.property = "detail_clip";
+        }
+        var state = snapshot();
+        follow(state);
+        if (!state) throw Error("Open a MIDI clip first.");
+        if (!same(active, state)) active = state;
+        pending = {token: token, before: state};
+    } catch (error) {
+        restore(null);
+        post("[w1_hit] " + error + "\n");
+    }
+}
+
+function replace_lane(token, source, raw, expected, value, payload) {
+    try {
+        var state = snapshot();
+        var fresh = token === source;
+        var allowed = fresh ? pending && pending.token === token && same(pending.before, state)
+                            : expected && same(active, state) && active.token === expected;
+        if (!allowed || pitch !== value) {
+            restore(state);
+            return;
+        }
+        var data = JSON.parse(payload);
+        if (!Array.isArray(data.notes) || data.notes.some(function(n) { return n.pitch !== pitch; })) {
+            throw Error("Invalid lane data");
+        }
+        pending = null;
+        state.clip.call("remove_notes_extended", pitch, 1, 0, 9999);
+        if (data.notes.length) state.clip.call("add_new_notes", data);
+        var written = snapshot();
+        if (!written || written.lane !== state.lane || (data.notes.length && written.pattern === "[]")) {
+            throw Error("Could not verify the clip update");
+        }
+        written.token = token;
+        active = written;
+        history.push({lane: written.lane, pattern: written.pattern, ids: written.ids,
+                      token: token, source: source, raw: raw});
+        if (history.length > 96) history.shift();
+    } catch (error) {
+        restore(null);
+        post("[w1_hit] " + error + "\n");
+    }
 }

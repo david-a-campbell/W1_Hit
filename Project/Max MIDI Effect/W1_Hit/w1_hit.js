@@ -47,6 +47,11 @@ let velLo = 40;              // 0..127
 let velHi = 110;             // 0..127
 // Each device owns its original source, even when several tracks run together.
 let seed = null;
+let currentToken = 0;
+let sourceToken = 0;
+let sequence = 0;
+let sourceRevision = 0;
+const snapshots = new Map();
 let rawMode = false;
 let loadingSource = false;
 let editTimer = null;
@@ -279,7 +284,7 @@ function toNotes(hit, vel) {
   return notes;
 }
 
-function sendRhythm(json) {
+function sendRhythm(json, newSource = 0) {
   // Validate expected output shape early
   if (!json || !Array.isArray(json.hit) || !Array.isArray(json.vel)) {
     throw new Error(`Bad JSON shape: expected {hit:[...], vel:[...]}, got: ${JSON.stringify(json).slice(0, 400)}`);
@@ -310,10 +315,19 @@ function sendRhythm(json) {
   maxApi.outlet(["notes", JSON.stringify(notes)]);
 
   if (CFG.applyToClip) {
-    // NOTE: delete/add are done via clipcmd downstream
-    const delPitch = lastAnchor.have ? lastAnchor.pitch : CFG.pitch;
-    maxApi.outlet(["clipcmd", "remove_notes_pitch_span", delPitch, 0, 9999]);
-    maxApi.outlet(["clipcmd", "add_new_notes", JSON.stringify({ notes })]);
+    const token = newSource || ++sequence;
+    const original = newSource ? json : seed;
+    if (newSource) sourceToken = newSource;
+    snapshots.set(token, {
+      seed: original, sourceToken, rawMode,
+      variation: newSource ? 0 : variation,
+      temperature: newSource ? 0 : temperature,
+      fillDepth: newSource ? 0 : fillDepth,
+    });
+    if (snapshots.size > 96) snapshots.delete(snapshots.keys().next().value);
+    maxApi.outlet(["clipcmd", "replace_lane", token, sourceToken, Number(rawMode),
+      currentToken, lastAnchor.pitch, JSON.stringify({ notes })]);
+    currentToken = token;
   }
 }
 
@@ -357,10 +371,14 @@ async function nextRhythm() {
   cancelEdit();
   variation = temperature = fillDepth = 0;
   if (loadingSource) return;
+  const revision = ++sourceRevision;
+  const token = ++sequence;
+  maxApi.outlet(["clipcmd", "begin_source", token, lastAnchor.pitch]);
   loadingSource = true;
   try {
     const source = await runPython(true);
-    sendRhythm(source);
+    if (revision !== sourceRevision) return;
+    sendRhythm(source, token);
     seed = source;
   } catch (error) {
     reportError(error);
@@ -378,6 +396,22 @@ if (!haveRuntime()) {
 // ---------------- HANDLERS ----------------
 maxApi.post("[w1_hit] variation model ready");
 maxApi.outlet("ready");
+
+// Live restored a known result or moved to a lane we cannot identify.
+// Restore local state silently. Replaying a variation here would break redo.
+maxApi.addHandler("restore_seed", (token) => {
+  cancelEdit();
+  sourceRevision++;
+  const saved = snapshots.get(Number(token));
+  seed = saved ? saved.seed : null;
+  currentToken = saved ? Number(token) : 0;
+  sourceToken = saved ? saved.sourceToken : 0;
+  rawMode = saved ? saved.rawMode : false;
+  variation = saved ? saved.variation : 0;
+  temperature = saved ? saved.temperature : 0;
+  fillDepth = saved ? saved.fillDepth : 0;
+  maxApi.outlet(["sync_controls", Number(rawMode), variation, temperature, fillDepth]);
+});
 
 maxApi.addHandler("raw", (v) => {
   const enabled = !!Number(v);
@@ -419,12 +453,20 @@ maxApi.addHandler("temperature", (v) => {
 });
 
 maxApi.addHandler("anchor_pitch", (pitch, vel) => {
+  const previousPitch = lastAnchor.pitch;
   lastAnchor = {
     have: true,
     pitch: clamp(pitch, 0, 127, CFG.pitch),
     vel: clamp(vel, 1, 127, CFG.velDefault),
     beat: 0,
   };
+  if (previousPitch !== lastAnchor.pitch) {
+    cancelEdit();
+    sourceRevision++;
+    seed = null;
+    currentToken = sourceToken = 0;
+    maxApi.outlet(["clipcmd", "select_pitch", lastAnchor.pitch]);
+  }
   dpost(`anchor_pitch → pitch=${lastAnchor.pitch} vel=${lastAnchor.vel}`);
 });
 

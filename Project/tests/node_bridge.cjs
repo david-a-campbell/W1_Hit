@@ -35,7 +35,7 @@ function harness(installed = true, frozen = false) {
   h.children[0].stdout.emit('data', JSON.stringify({ hit: Array(128).fill(1), vel: Array(128).fill(100) }));
   h.children[0].emit('close', 0);
   await running;
-  assert.equal(h.outlets.filter((x) => x[0] === 'clipcmd').length, 2);
+  assert.equal(h.outlets.filter((x) => x[1] === 'replace_lane').length, 1);
 
   assert.ok(h.calls[0].args.includes('--source_only'));
   const changes = harness();
@@ -91,7 +91,7 @@ function harness(installed = true, frozen = false) {
   raw.children[0].stdout.emit('data', JSON.stringify(sample));
   raw.children[0].emit('close', 0);
   await load;
-  const lastNotes = () => JSON.parse(raw.outlets.filter(x => x[1] === 'add_new_notes').at(-1)[2]).notes;
+  const lastNotes = () => JSON.parse(raw.outlets.filter(x => x[1] === 'replace_lane').at(-1).at(-1)).notes;
   const cleaned = lastNotes();
   raw.handlers.variation(0.5);
   raw.handlers.raw(1);
@@ -108,7 +108,7 @@ function harness(installed = true, frozen = false) {
   const invalid = h.handlers.bang();
   h.children[1].stdout.emit('data', '{"hit":[1],"vel":[500]}'); h.children[1].emit('close', 0);
   await invalid;
-  assert.equal(h.outlets.filter((x) => x[0] === 'clipcmd').length, 2, 'bad output must not delete clip notes');
+  assert.equal(h.outlets.filter((x) => x[1] === 'replace_lane').length, 1, 'bad output must not delete clip notes');
   const retry = h.handlers.bang(); h.children[2].emit('error', Error('failed')); await retry;
   assert.equal(h.children.length, 3, 'lock must clear after error');
 
@@ -127,5 +127,113 @@ function harness(installed = true, frozen = false) {
   setup.children[0].emit('error', Error('failed'));
   setup.handlers.install_deps();
   assert.equal(setup.calls.length, 2, 'installation must be retryable after spawn error');
+  // Exercise the actual Max JS and Node handlers together. Simulate Live's
+  // note notifications, including IDs changing when a step is redone.
+  const live = harness();
+  const bridge = fs.readFileSync(path.join(__dirname, '../Max MIDI Effect/W1_Hit/clipcmd_to_live.js'), 'utf8');
+  let clipId = 1, notes = [], writes = 0, noteId = 1, cursor = 0;
+  const context = {
+    post: console.log,
+    Task: function() { this.cancel = this.schedule = () => {}; },
+    LiveAPI: function() {
+      this.id = clipId;
+      this.get = () => [1];
+      this.call = (op, pitch, count, start, duration) => {
+        if (op === 'get_notes_extended') {
+          assert.deepEqual([count, start, duration], [1, 0, 9999]);
+          return JSON.stringify({ notes: notes.filter(n => n.pitch === pitch) });
+        }
+        writes++;
+        if (op === 'remove_notes_extended') notes = notes.filter(n => n.pitch !== pitch);
+        else if (op === 'add_new_notes') notes.push(...pitch.notes.map(n => ({...n, note_id: noteId++})));
+        else throw Error(op);
+      };
+    },
+    outlet(index, name, token) { live.handlers[name](token); },
+  };
+  vm.runInNewContext(bridge, context);
+  function flush() {
+    while (cursor < live.outlets.length) {
+      const [route, command, ...args] = live.outlets[cursor++];
+      if (route === 'clipcmd') context[command](...args);
+    }
+  }
+  async function choose(velocity, offset) {
+    const ready = live.handlers.bang();
+    flush();
+    const child = live.children.at(-1);
+    child.stdout.emit('data', JSON.stringify({
+      ...original, vel: Array(128).fill(velocity),
+      raw: [{start_time:offset, duration:0.1, velocity}],
+    }));
+    child.emit('close', 0);
+    await ready;
+    flush();
+    return notes.slice();
+  }
+  function navigate(to) {
+    const before = writes;
+    notes = to.slice();
+    context.reconcile();
+    flush();
+    assert.equal(writes, before, 'navigation must preserve the redo stack');
+  }
+  const first = await choose(91, 0.01);
+  const second = await choose(92, 0.02);
+  live.handlers.variation(0.4);
+  await settle();
+  const pending = live.children.at(-1);
+  navigate(first);
+  assert.ok(pending.killed);
+  pending.emit('close', 1);
+  await Promise.resolve();
+  navigate(second.map(n => ({...n, note_id:noteId++})));
+  live.handlers.raw(1);
+  flush();
+  assert.equal(notes[0].start_time, 0.02, 'redo restored second raw source');
+  const rawSecond = notes.slice();
+  navigate(first);
+  live.handlers.raw(1);
+  flush();
+  assert.equal(notes[0].start_time, 0.01, 'undo restored first raw source');
+  navigate(rawSecond);
+  live.handlers.raw(0);
+  flush();
+  assert.equal(notes[0].velocity, 92);
+  navigate(first);
+  live.handlers.variation(0.35);
+  await settle();
+  assert.equal(JSON.parse(live.calls.at(-1).args.at(-1))[0], 91);
+  const edit = live.children.at(-1);
+  edit.stdout.emit('data', JSON.stringify(original));
+  edit.emit('close', 0);
+  await Promise.resolve();
+  flush();
+  const edited = notes.slice();
+  navigate(first);
+  navigate(edited);
+  assert.equal(live.outlets.filter(x => x[0] === 'sync_controls').at(-1)[2], 0.35);
+  live.handlers.variation(0);
+  flush();
+  assert.equal(notes[0].velocity, 91, 'variation restores the original seed');
+  const beforeManual = writes;
+  notes[0].velocity = 13;
+  live.handlers.raw(1);
+  flush();
+  assert.equal(writes, beforeManual, 'manual edits survive even before notification');
+  navigate(first);
+  clipId = 2;
+  navigate(first);
+  live.handlers.raw(1);
+  flush();
+  assert.equal(writes, beforeManual, 'identical clip on another track has no seed');
+  clipId = 1;
+  navigate(second);
+  await choose(91, 0.03);
+  navigate(first.map(n => ({...n, note_id:noteId++})));
+  const ambiguous = writes;
+  live.handlers.raw(1);
+  flush();
+  assert.equal(writes, ambiguous, 'ambiguous matches cannot overwrite the clip');
   console.log('Node bridge regression checks passed');
 })().catch((error) => { console.error(error); process.exitCode = 1; });

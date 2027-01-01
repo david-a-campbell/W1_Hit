@@ -78,7 +78,7 @@ Factory seeds remain in `W1_Hit/w1_hit_infer/MIDI/` and may be replaced by an up
 - **macOS:** `~/Library/Application Support/W1 Hit/MIDI/`
 - **Windows:** `%LOCALAPPDATA%\W1 Hit\MIDI\`
 
-Normal generation reads both factory and personal MIDI seeds, including subfolders. The selected Live clip is still the output destination, not a seed. Each running device keeps its own source in memory. Click Next Rhythm after loading the device to select one. Advanced users can override the personal-data root with `W1_HIT_USER_DATA`.
+Normal generation reads both factory and personal MIDI seeds, including subfolders. The selected Live clip is still the output destination, not a seed. Each running device remembers up to 96 recent results by clip and pitch. Undo and Redo can recover the original seed, including its Raw timing, when the notes match a remembered result. If the notes have been edited by hand or the match is ambiguous, the device stops applying variations until it recognizes a result or you click Next Rhythm. This history ends when the device reloads. Advanced users can override the personal-data root with `W1_HIT_USER_DATA`.
 
 Before updating an older installation, the installer compares its factory MIDI manifest with the old MIDI folder. Unknown or modified files are copied to the personal folder. Colliding filenames are preserved with a hash suffix. A full backup of the previous device is retained in a hidden `.W1_Hit-backup-…` sibling folder in the User Library. Keep it until you verify the update; it can occupy substantial disk space because it includes the old runtime. Existing personal MIDI is never replaced or removed by this installer.
 

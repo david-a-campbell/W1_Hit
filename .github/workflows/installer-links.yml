@@ -23,14 +23,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh api "repos/$GH_REPO/releases/latest" > "$RUNNER_TEMP/w1-hit-latest-release.json"
-          python3 scripts/update_installer_links.py --repo "$GH_REPO" --release-json "$RUNNER_TEMP/w1-hit-latest-release.json"
+          python3 Project/scripts/update_installer_links.py --repo "$GH_REPO" --release-json "$RUNNER_TEMP/w1-hit-latest-release.json"
       - name: Commit updated download links
         env:
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add README.md Installers.html
+          git add Project/README.md Installers.html
           if git diff --cached --quiet; then
             echo "Installer links are already current."
             exit 0

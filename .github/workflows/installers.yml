@@ -13,6 +13,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: Project
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -22,6 +25,9 @@ jobs:
       - run: node tests/node_bridge.cjs
   build:
     needs: test
+    defaults:
+      run:
+        working-directory: Project
     strategy:
       fail-fast: false
       matrix:
@@ -60,9 +66,9 @@ jobs:
         with:
           name: W1-Hit-${{ matrix.platform }}
           path: |
-            dist/*.dmg
-            dist/*.exe
-            dist/*.sha256
+            Project/dist/*.dmg
+            Project/dist/*.exe
+            Project/dist/*.sha256
           if-no-files-found: error
           retention-days: 30
   publish:

@@ -30,7 +30,7 @@ W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Liv
 | Mac with Intel processor | [Download for Intel Mac](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-macOS-x86_64.dmg) |
 | Windows, Intel/AMD 64-bit | [Download for Windows](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-Windows-x64.exe) |
 
-Already have these files on your computer? Open **Installers.html** in your browser for a simple download page.
+Already have these files on your computer? Open **Installers.html** in the main folder in your browser for a simple download page.
 
 ### 2. Install
 
@@ -125,16 +125,18 @@ Contributions, issues, and suggestions are welcome.
 
 </details>
 
-Created by W1NGY. Free and open source under the [MIT license](https://github.com/david-a-campbell/W1_Hit/blob/main/LICENSE).
+Created by W1NGY. Free and open source under the [MIT license](https://github.com/david-a-campbell/W1_Hit/blob/main/Project/LICENSE).
 
 <details>
 <summary>Developer builds and signing</summary>
+
+Source code, documentation, and local build outputs are inside `Project/`. Run developer commands from that folder. `Installers.html` stays at the repository root.
 
 `.github/workflows/installers.yml` builds offline installers on three native GitHub runners: macOS Apple Silicon, macOS Intel, and Windows x64. Each build checks the packaged inference runtime without generating music, then tests a temporary install and upgrade, including personal-MIDI preservation, and loads the model from the installed copy. Mac builds also check the installed framework signatures. It never installs into the runner's actual User Library.
 
 - **Test builds:** Actions → Build W1 Hit installers → Run workflow → enter a version. Download the artifacts from that workflow run.
 - **Release builds:** publishing a versioned GitHub release triggers the builds and attaches the installers and SHA-256 files to that release.
-- **Download pages:** after a successful installer workflow, `.github/workflows/installer-links.yml` checks the latest published release and commits updated links to `README.md` and the root-level `Installers.html`. It only updates links when all three installers are available. It can also be run manually from Actions.
+- **Download pages:** after a successful installer workflow, `.github/workflows/installer-links.yml` checks the latest published release and commits updated links to `Project/README.md` and the root-level `Installers.html`. It only updates links when all three installers are available. It can also be run manually from Actions.
 - **Local build:** install Python 3.11, `numpy<2`, `mido`, `torch==2.2.2`, and `pyinstaller>=6.11,<7`, then run `python packaging/build_installers.py --version 1.1.2` on the target OS. Windows builders should use PyTorch's CPU wheel index to avoid bundling CUDA dependencies.
 
 The standalone runtime is selected automatically by the Node bridge. Source installs retain `.venv` support. The installers run as the logged-in user, request no Accessibility permission, and do not modify Homebrew or system Python. Windows EXEs are currently unsigned; configure a Windows signing provider separately before presenting them as signed builds.

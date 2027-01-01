@@ -69,7 +69,7 @@ The seed comes from a random pitch lane in the bundled or personal MIDI files, *
 | Raw | Plays the current source lane with its original timing, note lengths and velocities. All three knobs reset and stay disabled until you switch Raw off to restore the cleaned seed. |
 | Next Rhythm | Picks a fresh source without model inference and resets the knobs. |
 
-![W1 Hit controls](assets/images/w1_hit_annotated.png)
+![W1 HIT v2 controls including Next Rhythm, Voice Select, Raw and the three variation knobs](assets/images/w1_hit_annotated.png)
 
 ## Your MIDI files
 
@@ -114,7 +114,7 @@ The release package includes the device, runtime source, model, MIDI seeds, inst
 
 **Manual installation from source (developers)**
 
-Download and extract the [complete source device ZIP](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-source.zip). Keep the entire `W1_Hit` folder together; the `.amxd` alone is insufficient.
+Download and extract the source device ZIP from the [latest release](https://github.com/david-a-campbell/W1_Hit/releases/latest). Keep the entire `W1_Hit` folder together; the `.amxd` alone is insufficient.
 
 Move `W1_Hit` into **User Library → Presets → MIDI Effects → Max MIDI Effect**. Then run `install/install_mac.command` on Mac or `install/install_win.bat` on Windows. These source installers download dependencies into a device-local `.venv` and need internet access. They use Python 3.10–3.12, preferring 3.11, and skip Conda. If no compatible Python is available, the Mac script uses uv to install Python 3.11 under your user account. The Windows script can install Python through winget. Opening the device does not install dependencies automatically.
 
@@ -137,7 +137,7 @@ Source code, documentation, and local build outputs are inside `Project/`. Run d
 - **Test builds:** Actions → Build W1 Hit installers → Run workflow → enter a version. Download the artifacts from that workflow run.
 - **Release builds:** publishing a versioned GitHub release triggers the builds and attaches the installers and SHA-256 files to that release.
 - **Download pages:** after a successful installer workflow, `.github/workflows/installer-links.yml` checks the latest published release and commits updated links to `Project/README.md` and the root-level `Installers.html`. It only updates links when all three installers are available. It can also be run manually from Actions.
-- **Local build:** install Python 3.11, `numpy<2`, `mido`, `torch==2.2.2`, and `pyinstaller>=6.11,<7`, then run `python packaging/build_installers.py --version 1.1.2` on the target OS. Windows builders should use PyTorch's CPU wheel index to avoid bundling CUDA dependencies.
+- **Local build:** install Python 3.11, `numpy<2`, `mido`, `torch==2.2.2`, and `pyinstaller>=6.11,<7`, then run `python packaging/build_installers.py --version 2.0.0` on the target OS. Windows builders should use PyTorch's CPU wheel index to avoid bundling CUDA dependencies.
 
 The standalone runtime is selected automatically by the Node bridge. Source installs retain `.venv` support. The installers run as the logged-in user, request no Accessibility permission, and do not modify Homebrew or system Python. Windows EXEs are currently unsigned; configure a Windows signing provider separately before presenting them as signed builds.
 

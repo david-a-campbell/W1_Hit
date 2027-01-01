@@ -5,10 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 VENV="$DIR/.venv"
 REQ="$SCRIPT_DIR/requirements.txt"
-CONSTRAINTS="$SCRIPT_DIR/.w1_hit_constraints.txt"
-PREFERRED_MINOR=11
-
-BREW_PATHS=("/opt/homebrew/bin/brew" "/usr/local/bin/brew" "brew")
+RUNTIME_DIR="$HOME/Library/Application Support/W1 Hit/Source Runtime"
+PREFERRED_PYTHON=3.11
 PYTHON_CANDIDATES=(
   "/opt/homebrew/bin/python3.11" "/usr/local/bin/python3.11" "python3.11"
   "/opt/homebrew/opt/python@3.11/bin/python3.11" "/usr/local/opt/python@3.11/bin/python3.11"
@@ -111,72 +109,24 @@ find_python() {
   return 1
 }
 
-find_brew() {
-  local brew_candidate
-  for brew_candidate in "${BREW_PATHS[@]}"; do
-    if command -v "$brew_candidate" >/dev/null 2>&1; then
-      command -v "$brew_candidate"
-      return 0
-    elif [ -x "$brew_candidate" ]; then
-      echo "$brew_candidate"
-      return 0
-    fi
-  done
-  return 1
-}
+install_managed_python() {
+  local uv="$RUNTIME_DIR/bin/uv"
+  local installer
 
-install_homebrew() {
-  echo "Homebrew was not found. Installing Homebrew first..." >&2
-  echo "macOS may ask for your password or Command Line Tools permission." >&2
-  NONINTERACTIVE=1 /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)" >&2
-
-  if [ -x "/opt/homebrew/bin/brew" ]; then
-    echo 'eval "$(/opt/homebrew/bin/brew shellenv)"' >> "$HOME/.zprofile" 2>/dev/null || true
-    eval "$(/opt/homebrew/bin/brew shellenv)"
-  elif [ -x "/usr/local/bin/brew" ]; then
-    echo 'eval "$(/usr/local/bin/brew shellenv)"' >> "$HOME/.zprofile" 2>/dev/null || true
-    eval "$(/usr/local/bin/brew shellenv)"
-  fi
-}
-
-install_python_with_brew() {
-  local BREW p
-
-  if ! BREW="$(find_brew)"; then
-    install_homebrew
-    BREW="$(find_brew)" || {
-      echo "ERROR: Homebrew installation finished, but brew was not found."
-      echo "Install Python 3.11 from python.org, then run this installer again."
+  if [ ! -x "$uv" ]; then
+    echo "Setting up W1 Hit's Python installer..." >&2
+    installer="$(mktemp -t w1-hit-uv)" || return 1
+    if ! curl -fsSL --retry 3 https://astral.sh/uv/install.sh -o "$installer" ||
+       ! UV_UNMANAGED_INSTALL="$RUNTIME_DIR/bin" /bin/sh "$installer" >&2; then
+      rm -f "$installer"
       return 1
-    }
+    fi
+    rm -f "$installer"
   fi
 
-  echo "Installing Python 3.$PREFERRED_MINOR..." >&2
-  "$BREW" update >&2 || true
-  "$BREW" install "python@3.$PREFERRED_MINOR" >&2 || "$BREW" upgrade "python@3.$PREFERRED_MINOR" >&2 || true
-
-  # Homebrew sometimes installs versioned Python only under the formula's opt path
-  # instead of linking /opt/homebrew/bin/python3.11. Check both places.
-  for p in "/opt/homebrew/bin/python3.$PREFERRED_MINOR" "/usr/local/bin/python3.$PREFERRED_MINOR" \
-           "/opt/homebrew/opt/python@3.$PREFERRED_MINOR/bin/python3.$PREFERRED_MINOR" "/usr/local/opt/python@3.$PREFERRED_MINOR/bin/python3.$PREFERRED_MINOR" \
-           "/opt/homebrew/opt/python@3.$PREFERRED_MINOR/libexec/bin/python3" "/usr/local/opt/python@3.$PREFERRED_MINOR/libexec/bin/python3" \
-           "python3.$PREFERRED_MINOR"; do
-    if command -v "$p" >/dev/null 2>&1; then
-      p="$(command -v "$p")"
-      if ! is_blocked_python "$p" && version_ok "$p"; then
-        echo "$p"
-        return 0
-      fi
-    elif [ -x "$p" ] && version_ok "$p"; then
-      echo "$p"
-      return 0
-    fi
-  done
-
-  echo "ERROR: Python 3.$PREFERRED_MINOR was installed, but the executable was not found." >&2
-  echo "Homebrew may have installed it without linking it into your PATH." >&2
-  echo "Try running this installer again, or install Python 3.11 from python.org." >&2
-  return 1
+  export UV_PYTHON_INSTALL_DIR="$RUNTIME_DIR/python"
+  "$uv" --no-config python install --no-bin "$PREFERRED_PYTHON" >&2 || return 1
+  "$uv" --no-config python find --managed-python --no-project "$PREFERRED_PYTHON"
 }
 
 print_header
@@ -190,22 +140,8 @@ if [ ! -f "$REQ" ]; then
   exit 1
 fi
 
-if PY="$(find_python)"; then
-  :
-else
-  PY="$(install_python_with_brew)"
-fi
-
-if is_blocked_python "$(python_executable "$PY" 2>/dev/null || echo "$PY")" || ! version_ok "$PY"; then
-  echo "ERROR: Selected Python is not compatible: $PY"
-  echo "W1 Hit needs Python 3.10, 3.11, or 3.12."
-  exit 1
-fi
-
-echo "Using Python: $PY ($(python_version "$PY"))"
-
 if [ -d "$VENV" ]; then
-  VENV_EXE="$("$VENV/bin/python" -c 'import sys; print(sys.executable)' 2>/dev/null || echo invalid)"
+  VENV_EXE="$("$VENV/bin/python" -c 'import sys; print(sys._base_executable)' 2>/dev/null || echo invalid)"
   if [ ! -x "$VENV/bin/python" ] || ! version_ok "$VENV/bin/python" || is_blocked_python "$VENV_EXE"; then
     echo "Existing virtual environment is incompatible. Recreating it..."
     rm -rf "$VENV"
@@ -213,40 +149,27 @@ if [ -d "$VENV" ]; then
 fi
 
 if [ ! -d "$VENV" ]; then
+  if ! PY="$(find_python)"; then
+    if [ -n "${PYTHON:-}" ]; then
+      exit 1
+    fi
+    if ! PY="$(install_managed_python)"; then
+      echo "ERROR: Could not set up Python $PREFERRED_PYTHON. Install Python $PREFERRED_PYTHON from python.org and run this installer again." >&2
+      exit 1
+    fi
+  fi
+
+  echo "Using Python: $PY ($(python_version "$PY"))"
   echo "Creating virtual environment..."
   "$PY" -m venv "$VENV"
 fi
 
-cat > "$CONSTRAINTS" <<'CONSTRAINTS'
-numpy<2
-CONSTRAINTS
-
-echo "Upgrading pip tools..."
-"$VENV/bin/python" -m pip install --upgrade pip setuptools wheel
-
 echo "Installing requirements..."
-"$VENV/bin/python" -m pip install --force-reinstall "numpy<2"
-"$VENV/bin/python" -m pip install -c "$CONSTRAINTS" -r "$REQ"
-"$VENV/bin/python" -m pip install --force-reinstall "numpy<2"
+"$VENV/bin/python" -m pip install -r "$REQ"
 
-echo "Verifying install..."
-"$VENV/bin/python" - <<'PYCODE'
-import importlib
-import sys
-required = ["numpy", "torch", "mido"]
-missing = []
-for name in required:
-    try:
-        mod = importlib.import_module(name)
-        print(f"{name} {getattr(mod, '__version__', 'installed')}")
-    except Exception as exc:
-        missing.append(f"{name}: {exc}")
-if missing:
-    print("Install verification failed:")
-    for item in missing:
-        print(" -", item)
-    sys.exit(1)
-PYCODE
+echo "Verifying the MIDI dependencies and model..."
+"$VENV/bin/python" -c 'import rtmidi'
+W1_HIT_DEVICE_ROOT="$DIR" "$VENV/bin/python" "$DIR/w1_hit_infer/inference.py" --self-test
 
 echo
 echo "Done. You can now run the device."

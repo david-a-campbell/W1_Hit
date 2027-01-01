@@ -116,7 +116,7 @@ The release package includes the device, runtime source, model, MIDI seeds, inst
 
 Download and extract the [complete source device ZIP](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-source.zip). Keep the entire `W1_Hit` folder together; the `.amxd` alone is insufficient.
 
-Move `W1_Hit` into **User Library → Presets → MIDI Effects → Max MIDI Effect**. Then run `install/install_mac.command` on Mac or `install/install_win.bat` on Windows. These source installers download dependencies into a device-local `.venv` and need internet access. They use Python 3.10–3.12, preferring 3.11, skip Conda, and may install Python through Homebrew or winget if necessary. Opening the device does not install dependencies automatically.
+Move `W1_Hit` into **User Library → Presets → MIDI Effects → Max MIDI Effect**. Then run `install/install_mac.command` on Mac or `install/install_win.bat` on Windows. These source installers download dependencies into a device-local `.venv` and need internet access. They use Python 3.10–3.12, preferring 3.11, and skip Conda. If no compatible Python is available, the Mac script uses uv to install Python 3.11 under your user account. The Windows script can install Python through winget. Opening the device does not install dependencies automatically.
 
 Use the normal installer above for upgrades that need to migrate personal MIDI from an older device folder. Back up personal files before manually replacing any folder.
 

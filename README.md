@@ -107,7 +107,7 @@ W1 Hit uses a Temporal Convolutional Network (TCN) on eight-bar, sixteenth-note 
 - `Max MIDI Effect/W1_Hit/` contains the complete device runtime, installers, model, and MIDI seeds.
 - [Train and audition W1 Hit](Project/HitGenerator/README.md) with the [notebook](Project/HitGenerator/hit_generator.ipynb) or `python HitGenerator/train.py`. Each run saves its own model and recovery checkpoint, separate from the installed device.
 - `Max MIDI Effect/W1_Hit/w1_hit_infer/Loader/models/` holds the inference model. The loader picks the first `.pt` filename in sorted order. New variation checkpoints use the updated sampler in this checkout. Rebuild the packaged runtime to include that behavior in an installer.
-- `Max MIDI Effect/W1_Hit/w1_hit_infer/MIDI/` holds the bundled seed MIDI files.
+- `Max MIDI Effect/W1_Hit/w1_hit_infer/MIDI/` holds the source rhythms for training. Installers bundle them in `MIDI.zip`. W1 Hit reads rhythms directly from the archive and keeps your own MIDI files separate.
 - `scripts/package_release.py` builds the complete release ZIP: `python3 scripts/package_release.py`.
 
 The release package includes the device, runtime source, model, MIDI seeds, installers, README, and license. It excludes local virtual environments, seed caches, notebook checkpoints, and OS metadata. On maxforlive.com, use an **external/reference download** listing linking to the release page so users can select their platform; the `.amxd` alone omits required files. See the site's [distribution rules](https://maxforlive.com/library/zip.php).

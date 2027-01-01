@@ -36,6 +36,8 @@ def self_test():
         first = install(payload, library)
         assert (Path(first['device']) / DEVICE_FILE).is_file()
         custom = Path(first['device']) / 'w1_hit_infer/MIDI/user-added.mid'
+        assert custom.parent.with_suffix('.zip').is_file()
+        custom.parent.mkdir()
         custom.write_bytes(b'private user seed for migration test')
         result = install(payload, library)
         assert (Path(result['user_midi']) / custom.name).read_bytes() == b'private user seed for migration test'

@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+from zipfile import ZipFile
 import xml.etree.ElementTree as ET
 
 REPO = Path(__file__).resolve().parents[1]
@@ -61,9 +62,16 @@ def library_candidates():
 def validate_payload(payload):
     payload = Path(payload)
     for name in [DEVICE_FILE, 'w1_hit.js', 'clipcmd_to_live.js', 'install/bundled-midi-manifest.json',
-                 'w1_hit_infer/Loader/models', 'w1_hit_infer/MIDI']:
+                 'w1_hit_infer/Loader/models']:
         if not (payload / name).exists():
             raise RuntimeError(f'Incomplete installer payload: {name}')
+    seeds = payload / 'w1_hit_infer/MIDI.zip'
+    if seeds.is_file():
+        with ZipFile(seeds) as archive:
+            if not archive.namelist() or archive.testzip() is not None:
+                raise RuntimeError('Invalid bundled MIDI archive')
+    elif not seeds.with_suffix('').is_dir():
+        raise RuntimeError('Missing bundled MIDI')
     return payload
 
 

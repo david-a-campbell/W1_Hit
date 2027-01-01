@@ -7,6 +7,7 @@ import json
 import random
 import argparse
 import traceback
+from zipfile import BadZipFile
 from typing import Dict, List, Tuple
 
 MIN_HITS = 4
@@ -24,7 +25,7 @@ if THIS_DIR not in sys.path:
 if DEVICE_ROOT not in sys.path:
     sys.path.insert(0, DEVICE_ROOT)
 
-from user_data import user_data_dir, user_midi_dir, seed_files
+from user_data import user_data_dir, user_midi_dir, seed_pool
 
 # MIDI parsing (same quantization idea as training)
 try:
@@ -204,7 +205,11 @@ def midi_file_to_multi_pitch_grids(
 
 
 def pick_velocity_lane(midi_dir, bars, steps_per_bar, debug, nearest, previous=None):
-    files = [str(p) for p in seed_files(os.path.join(THIS_DIR, 'MIDI'), midi_dir)]
+    with seed_pool(os.path.join(THIS_DIR, 'MIDI'), midi_dir) as files:
+        return _choose_lane(files, midi_dir, bars, steps_per_bar, debug, nearest, previous)
+
+
+def _choose_lane(files, midi_dir, bars, steps_per_bar, debug, nearest, previous):
     log(debug, f'Found {len(files)} MIDI files (bundled + user seeds, or explicit override)')
     if not files:
         raise FileNotFoundError(f'No .mid/.midi files found for {midi_dir}')
@@ -214,9 +219,10 @@ def pick_velocity_lane(midi_dir, bars, steps_per_bar, debug, nearest, previous=N
     fallback = None
     for path_ in files:
         try:
-            mid = mido.MidiFile(path_)
+            with path_.open('rb') as stream:
+                mid = mido.MidiFile(file=stream)
             lanes = midi_velocity_lanes(mid, bars, steps_per_bar, nearest)
-        except (OSError, EOFError, ValueError, KeyError) as exc:
+        except (OSError, EOFError, ValueError, KeyError, BadZipFile) as exc:
             log(debug, f"Skipping unreadable MIDI {path_}: {exc}")
             continue
         # Count distinct steps so switching out of Raw also yields four hits.

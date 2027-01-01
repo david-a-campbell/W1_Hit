@@ -1,5 +1,7 @@
 """Persistent user-owned files, separate from replaceable device contents."""
 from pathlib import Path
+from contextlib import contextmanager
+import zipfile
 import os
 import sys
 
@@ -31,3 +33,27 @@ def seed_files(bundled, requested='MIDI'):
         if root.is_dir():
             files.extend(p for p in root.rglob('*') if p.is_file() and p.suffix.lower() in ('.mid', '.midi'))
     return sorted(set(files))
+
+
+@contextmanager
+def seed_pool(bundled, requested='MIDI'):
+    """Keep one archive open per selection and read only candidates we try."""
+    archive = Path(bundled).with_suffix('.zip')
+    if requested != 'MIDI' or not archive.is_file():
+        yield seed_files(bundled, requested)
+        return
+
+    personal = user_midi_dir()
+    personal.mkdir(parents=True, exist_ok=True)
+    files = seed_files(bundled, str(personal))
+    try:
+        seeds = zipfile.ZipFile(archive)
+    except (OSError, zipfile.BadZipFile):
+        if not files:
+            raise
+        yield files
+        return
+    with seeds:
+        files.extend(zipfile.Path(seeds, name) for name in seeds.namelist()
+                     if name.lower().endswith(('.mid', '.midi')))
+        yield files

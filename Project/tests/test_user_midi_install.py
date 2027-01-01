@@ -5,13 +5,14 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from zipfile import ZipFile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'packaging'))
 sys.path.insert(0, str(ROOT / 'Max MIDI Effect/W1_Hit/w1_hit_infer'))
 from installer_core import install, preserve_midi, library_candidates
-from user_data import seed_files, user_midi_dir
+from user_data import seed_files, seed_pool, user_midi_dir
 
 
 def payload(root):
@@ -35,6 +36,24 @@ class UserMidiTests(unittest.TestCase):
     def tearDown(self):
         self.env.stop()
         self.tmp.cleanup()
+
+    def test_archive_and_personal_seeds_without_extraction(self):
+        package = payload(self.root)
+        bundled = package / 'w1_hit_infer/MIDI'
+        bundled.rmdir()
+        with ZipFile(bundled.with_suffix('.zip'), 'w') as z:
+            z.writestr('folder/beat.MID', b'factory')
+            z.writestr('notes.txt', b'ignore')
+        library = self.root / 'User Library'
+        library.mkdir()
+        installed = Path(install(package, library)['device']) / 'w1_hit_infer/MIDI'
+        personal = user_midi_dir() / 'beat.midi'
+        personal.write_bytes(b'personal')
+        with seed_pool(installed) as files:
+            self.assertEqual(sorted(f.read_bytes() for f in files), [b'factory', b'personal'])
+        self.assertFalse(installed.exists())
+        with seed_pool(installed, str(user_midi_dir())) as files:
+            self.assertEqual(files, [personal])
 
     def test_default_seed_pool_includes_bundled_and_external_personal_midi(self):
         bundled = self.root / 'bundled'

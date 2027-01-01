@@ -114,7 +114,7 @@ def main():
         run([exe, '--self-test'])
         artifact = out / f'W1_Hit-{version}-Windows-x64.exe'
         shutil.copy2(exe, artifact)
-    artifact.with_suffix(artifact.suffix + '.sha256').write_text(f'{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n')
+    artifact.with_suffix(artifact.suffix + '.sha256').write_bytes(f'{hashlib.sha256(artifact.read_bytes()).hexdigest()}  {artifact.name}\n'.encode('utf-8'))
     print(f'Built {artifact}')
 
 

@@ -16,7 +16,7 @@ from user_data import seed_files, user_midi_dir
 
 def payload(root):
     p = root / 'payload'
-    for name in ['w1_hit.amxd', 'w1_hit.js', 'clipcmd_to_live.js', 'install/bundled-midi-manifest.json']:
+    for name in ['W1 HIT v2.amxd', 'w1_hit.js', 'clipcmd_to_live.js', 'install/bundled-midi-manifest.json']:
         file = p / name
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text('{}' if file.suffix == '.json' else 'device')
@@ -77,6 +77,20 @@ class UserMidiTests(unittest.TestCase):
         self.assertEqual((Path(second['backup']) / 'w1_hit.js').read_text(), 'old version')
         self.assertEqual((target / 'w1_hit.js').read_text(), 'device')
         self.assertEqual(json.loads((self.root / 'personal/last-install.json').read_text())['device'], str(target))
+
+    def test_new_install_and_legacy_set_compatibility(self):
+        p = payload(self.root)
+        library = self.root / 'Library'
+        library.mkdir()
+        target = Path(install(p, library)['device'])
+        self.assertEqual([f.name for f in target.glob('*.amxd')], ['W1 HIT v2.amxd'])
+        old = target / 'w1_hit.amxd'
+        (target / 'W1 HIT v2.amxd').rename(old)
+        old.write_bytes(b'original device')
+        for _ in range(2):
+            install(p, library)
+            self.assertEqual(old.read_bytes(), b'original device')
+            self.assertEqual((target / 'W1 HIT v2.amxd').read_bytes(), b'device')
 
     def test_failed_swap_restores_old_device(self):
         p = payload(self.root)

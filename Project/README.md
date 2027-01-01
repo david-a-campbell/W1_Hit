@@ -43,7 +43,7 @@ Everything needed to run W1 Hit is included.
 
 ### 3. Open in Ableton
 
-Open Live and find **User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit → w1_hit.amxd**. Drag it onto a MIDI track **before** a Drum Rack or instrument, then follow “Make your first pattern” below.
+In Live, open **User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit**. Drag **W1 HIT v2.amxd** onto a MIDI track **before** a Drum Rack or instrument. If you installed version 1, use **w1_hit.amxd**.
 
 **Updating?** Use the new installer with the same User Library. Your personal MIDI is preserved automatically; you do not need to delete the old installation first. See [Your MIDI files](#your-midi-files) for where to add your own seeds.
 
@@ -105,8 +105,8 @@ All three installers pass automated clean-install, upgrade, personal-MIDI preser
 W1 Hit uses a Temporal Convolutional Network (TCN) on eight-bar, sixteenth-note MIDI grids. Each pitch lane provides a single-voice sample with hit and velocity data.
 
 - `Max MIDI Effect/W1_Hit/` contains the complete device runtime, installers, model, and MIDI seeds.
-- `HitGenerator/hit_generator.ipynb` contains the training workflow. Run its training cells with your MIDI dataset.
-- `Max MIDI Effect/W1_Hit/w1_hit_infer/Loader/models/` holds the inference model. To use your own compatible checkpoint, leave only the model you intend to use there. The loader picks the first `.pt` filename in sorted order and builds `SingleVoiceTCN` from its saved configuration.
+- [Train and audition W1 Hit](HitGenerator/README.md) with the [notebook](HitGenerator/hit_generator.ipynb) or `python HitGenerator/train.py`. Each run saves its own model and recovery checkpoint, separate from the installed device.
+- `Max MIDI Effect/W1_Hit/w1_hit_infer/Loader/models/` holds the inference model. The loader picks the first `.pt` filename in sorted order. New variation checkpoints use the updated sampler in this checkout. Rebuild the packaged runtime to include that behavior in an installer.
 - `Max MIDI Effect/W1_Hit/w1_hit_infer/MIDI/` holds the bundled seed MIDI files.
 - `scripts/package_release.py` builds the complete release ZIP: `python3 scripts/package_release.py`.
 

@@ -110,8 +110,8 @@ def export_single_voice_steps_to_midi(
         track.append(msg)
         last_tick = abs_tick
 
-    # End of track
-    track.append(mido.MetaMessage("end_of_track", time=0))
+    # Keep the loop length when the final beats or bars contain rests.
+    track.append(mido.MetaMessage("end_of_track", time=max(0, T_expected * ticks_per_step - last_tick)))
 
     mid.save(out_path)
     return out_path

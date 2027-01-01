@@ -95,11 +95,18 @@ def load_first_model(device: str = "cpu", debug: bool = False) -> SingleVoiceTCN
         raise FileNotFoundError(f"No .pt file found in {loader_dir}")
 
     log(debug, f"Loading model from: {path}")
-    checkpoint = torch.load(path, map_location=device, weights_only=True)
+    return load_model(path, device)
+
+
+def load_model(path, device="cpu") -> SingleVoiceTCN:
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     config = checkpoint["model_config"]
 
     model = SingleVoiceTCN(**config)
     model.load_state_dict(checkpoint["model_state_dict"])
+    model.variation_version = checkpoint.get("variation_version", 1)
+    if model.variation_version not in (1, 2):
+        raise ValueError("Unsupported W1 Hit variation model version")
     model.to(device)
     model.eval()
     return model
@@ -128,6 +135,8 @@ def midi_file_to_multi_pitch_grids(
     path: str,
     bars: int = 8,
     steps_per_bar: int = 16,
+    *,
+    nearest: bool = False,
 ) -> Dict[int, Tuple[torch.Tensor, torch.Tensor]]:
     """
     Convert a MIDI file into multiple samples, one per pitch.
@@ -143,7 +152,9 @@ def midi_file_to_multi_pitch_grids(
 
     mid = mido.MidiFile(path)
     ticks_per_beat = mid.ticks_per_beat
-    ticks_per_step = ticks_per_beat // 4  # 16th notes
+    # Keep legacy seed timing for old checkpoints. New training and sampling
+    # share nearest-sixteenth timing, including non-divisible MIDI resolutions.
+    ticks_per_step = ticks_per_beat / 4 if nearest else ticks_per_beat // 4
 
     if ticks_per_step <= 0:
         raise ValueError(f"Bad ticks_per_step computed from ticks_per_beat={ticks_per_beat}")
@@ -151,31 +162,24 @@ def midi_file_to_multi_pitch_grids(
     T = bars * steps_per_bar
     total_ticks = T * ticks_per_step
 
-    grids: Dict[int, Tuple[torch.Tensor, torch.Tensor]] = {}
+    velocities = {}
 
     for abs_ticks, pitch, velocity in _collect_note_ons(mid):
         if abs_ticks < 0 or abs_ticks >= total_ticks:
             continue
 
-        step = int(abs_ticks // ticks_per_step)
+        step = round(abs_ticks / ticks_per_step) if nearest else int(abs_ticks // ticks_per_step)
         if step < 0 or step >= T:
             continue
 
-        if pitch not in grids:
-            hit = torch.zeros(T, dtype=torch.float32)
-            vel = torch.zeros(T, dtype=torch.float32)
-            grids[pitch] = (hit, vel)
+        if pitch not in velocities:
+            velocities[pitch] = [0] * T
+        velocities[pitch][step] = max(velocities[pitch][step], velocity)
 
-        hit, vel = grids[pitch]
-        hit[step] = 1.0
-        vel_val = float(velocity) / 127.0
-        if vel_val > float(vel[step]):
-            vel[step] = vel_val
-
-    for pitch, (hit, vel) in list(grids.items()):
-        vel = vel * hit
-        grids[pitch] = (hit, vel)
-
+    grids = {}
+    for pitch, values in velocities.items():
+        vel = torch.tensor(values, dtype=torch.float32) / 127
+        grids[pitch] = ((vel > 0).float(), vel)
     return grids
 
 
@@ -184,6 +188,7 @@ def pick_random_nonempty_sample_from_midi_folder(
     bars: int = 8,
     steps_per_bar: int = 16,
     debug: bool = False,
+    nearest: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """
     Pick a random .mid/.midi file from midi_dir, parse it into pitch-samples,
@@ -201,7 +206,7 @@ def pick_random_nonempty_sample_from_midi_folder(
     random.shuffle(files)
 
     for path_ in files:
-        grids = midi_file_to_multi_pitch_grids(path_, bars=bars, steps_per_bar=steps_per_bar)
+        grids = midi_file_to_multi_pitch_grids(path_, bars=bars, steps_per_bar=steps_per_bar, nearest=nearest)
         nonempty = [(p, hv) for p, hv in grids.items() if int(hv[0].sum().item()) > 0]
         log(debug, f"{os.path.basename(path_)} pitches={len(grids)} nonempty={len(nonempty)}")
 
@@ -281,6 +286,7 @@ def main() -> None:
                 bars=args.bars,
                 steps_per_bar=args.steps_per_bar,
                 debug=debug,
+                nearest=model.variation_version == 2,
             )
             meta = {
                 "source": "midi",

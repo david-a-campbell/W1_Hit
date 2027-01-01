@@ -13,7 +13,7 @@ if getattr(sys, 'frozen', False):
     RESOURCES = Path(sys._MEIPASS)
 else:
     RESOURCES = Path(__file__).resolve().parent
-from installer_core import install, library_candidates, validate_payload
+from installer_core import DEVICE_FILE, install, library_candidates, validate_payload
 
 
 @contextmanager
@@ -34,6 +34,7 @@ def self_test():
         library = Path(temp) / 'User Library'
         library.mkdir()
         first = install(payload, library)
+        assert (Path(first['device']) / DEVICE_FILE).is_file()
         custom = Path(first['device']) / 'w1_hit_infer/MIDI/user-added.mid'
         custom.write_bytes(b'private user seed for migration test')
         result = install(payload, library)
@@ -90,8 +91,8 @@ def main():
         ok, result = results.pop()
         button.configure(state='normal')
         if ok:
-            status.set('Installed. Load w1_hit.amxd in Ableton Live.\nPersonal MIDI: ' + result['user_midi'])
-            messagebox.showinfo('W1 Hit installed', 'Installation complete. Your MIDI files are preserved.\n\n' + result['device'])
+            status.set(f'Installed. Load {DEVICE_FILE} in Ableton Live.\nPersonal MIDI: ' + result['user_midi'])
+            messagebox.showinfo('W1 Hit installed', f'Installation complete. Your MIDI files are preserved.\n\nOpen {DEVICE_FILE} in Ableton Live.\n' + result['device'])
             root.destroy()
         else:
             status.set('Installation did not complete.')

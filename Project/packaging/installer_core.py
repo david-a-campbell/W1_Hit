@@ -10,6 +10,8 @@ import uuid
 import xml.etree.ElementTree as ET
 
 REPO = Path(__file__).resolve().parents[1]
+DEVICE_FILE = 'W1 HIT v2.amxd'
+LEGACY_DEVICE_FILE = 'w1_hit.amxd'
 # Frozen installer bundles this shared module beside the payload.
 SHARED = REPO / 'Max MIDI Effect/W1_Hit/w1_hit_infer'
 if SHARED.is_dir():
@@ -58,7 +60,7 @@ def library_candidates():
 
 def validate_payload(payload):
     payload = Path(payload)
-    for name in ['w1_hit.amxd', 'w1_hit.js', 'clipcmd_to_live.js', 'install/bundled-midi-manifest.json',
+    for name in [DEVICE_FILE, 'w1_hit.js', 'clipcmd_to_live.js', 'install/bundled-midi-manifest.json',
                  'w1_hit_infer/Loader/models', 'w1_hit_infer/MIDI']:
         if not (payload / name).exists():
             raise RuntimeError(f'Incomplete installer payload: {name}')
@@ -117,6 +119,11 @@ def install(payload, library):
     try:
         # Framework symlinks are part of the signed macOS runtime layout.
         shutil.copytree(payload, stage / 'W1_Hit', symlinks=True)
+        # Existing Live Sets can reference the original filename. Keep that
+        # patch only on upgrades, sharing the same scripts, runtime and MIDI.
+        legacy = target / LEGACY_DEVICE_FILE
+        if legacy.is_file() and not legacy.is_symlink():
+            shutil.copy2(legacy, stage / 'W1_Hit' / LEGACY_DEVICE_FILE)
         migrated = preserve_midi(target, manifest)
         user_midi_dir().mkdir(parents=True, exist_ok=True)
         old_cache = target / 'w1_hit_infer/Loader/seed_input_cache.pt'

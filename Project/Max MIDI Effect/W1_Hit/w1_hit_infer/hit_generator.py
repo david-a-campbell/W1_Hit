@@ -1,9 +1,4 @@
-# hit_generator.py (inference-only)
-# Minimal subset of your original hit_generator used by inference.py:
-#   - SingleVoiceTCN (model definition)
-#   - sample_variation (retrieve-then-generate style local edit sampler)
-#
-# Drop this file next to inference.py (so `from hit_generator import ...` works).
+"""TCN and sampler shared by the training notebook and the Live device."""
 
 from __future__ import annotations
 
@@ -94,7 +89,7 @@ class SingleVoiceTCN(nn.Module):
     Input per step:
       - hit_in (0/1, possibly corrupted)
       - vel_in (0..1, possibly corrupted)
-      - mask_in (1 if masked/unknown, 0 if known)
+      - mask_in (1 if unknown, 0 if locked, -1 for a supplied bar to vary in v2)
     x: (B, 3, T)
 
     Output:
@@ -102,6 +97,8 @@ class SingleVoiceTCN(nn.Module):
       - vel_mu: (B, T) in [0,1]
       - vel_log_sigma: (B, T) if predict_sigma=True
     """
+
+    variation_version = 1
 
     def __init__(
         self,
@@ -142,6 +139,61 @@ class SingleVoiceTCN(nn.Module):
 # Inference helper: variation sampling
 # ----------------------------
 
+def _vary_bars(model, hit, vel, fraction, temperature, passes, sigma_floor):
+    """Rank local edits against the supplied groove, keeping the rest exact."""
+    # Bookkeeping on the CPU keeps small, sequential draws cheap on a Mac.
+    device = hit.device
+    hit, vel = hit.cpu().clone(), vel.cpu().clone()
+    size = hit.numel()
+    count = int(hit.sum())
+    if not count or not fraction:
+        return hit.to(device), vel.to(device)
+    if size % 16:
+        raise ValueError("Bar variation requires whole 16-step bars")
+
+    # Edit a few related events, not 30% of *all* slots in a sparse rhythm.
+    # Two flips can move one note. Keep at least one original accent.
+    bars = size // 16
+    budget = max(1, round(fraction * min(count * 0.65, 3 * bars, size - count + bars)))
+    n_bars = max(1, math.ceil(fraction * bars))
+    activity = hit.view(bars, 16).sum(1)
+    selected = torch.multinomial(activity.sqrt() + 0.15, n_bars)
+    # Always include a sounding bar, even for one-hit seeds.
+    if not activity[selected].any():
+        selected[0] = torch.multinomial(activity, 1)[0]
+    locked = torch.zeros(size, dtype=torch.bool)
+    locked[vel.masked_fill(hit == 0, -1).argmax()] = True
+    drift = 0
+    rounds = min(budget, passes)
+    for i in range(rounds):
+        # Revisit bars when there are more passes than bars. Every committed
+        # edit becomes context for the next pass and cannot be undone.
+        group = selected[i::rounds] if i < n_bars else selected[i % n_bars]
+        editable = torch.zeros(bars, dtype=torch.bool)
+        editable[group] = True
+        region = editable.repeat_interleave(16)
+        x = torch.stack((hit, vel, -region.float()))[None].to(device)
+        out = {key: value[0].cpu() for key, value in model(x).items()}
+        # A hit logit is the log odds of adding a note at a rest. Negating
+        # it gives the log odds of removing an existing note.
+        odds = out["hit_logits"] * (1 - 2 * hit)
+        sigma = out["vel_log_sigma"].clamp(-3.9, -1.5).exp().clamp_min(sigma_floor)
+        for _ in range(i, budget, rounds):
+            # Discourage drift in density and protect strong accents.
+            scores = odds - 1.5 * vel - drift * (1 - 2 * hit)
+            scores[locked | ~region] = -torch.inf
+            pos = torch.multinomial((scores / temperature).softmax(0), 1).item()
+            locked[pos] = True
+            if hit[pos]:
+                hit[pos], vel[pos] = 0, 0
+                drift -= 1
+            else:
+                hit[pos] = 1
+                vel[pos] = (out["vel_mu"][pos] + sigma[pos] * torch.randn(())).clamp(1 / 127, 1)
+                drift += 1
+    return hit.to(device), vel.to(device)
+
+
 @torch.no_grad()
 def sample_variation(
     model: nn.Module,
@@ -156,12 +208,8 @@ def sample_variation(
     keep_ref_outside_mask: bool = True,
 ) -> Tuple[torch.Tensor, torch.Tensor]:
     """
-    Create a "version" of a reference pattern by repeatedly masking + resampling
-    a random subset of steps.
-
-    - Starts from the reference pattern.
-    - Each iteration picks a fresh mask of steps (size ~= edit_fraction*T).
-    - Model predicts hits/vels for masked steps, leaving others unchanged.
+    Version 2 ranks edits to supplied bars, preserving all unedited dynamics.
+    Legacy checkpoints and free-running mode resample random masked steps.
     """
     dev = torch.device(device)
     model = model.to(dev)
@@ -184,6 +232,9 @@ def sample_variation(
     edit_fraction = float(max(0.0, min(1.0, edit_fraction)))
     temperature_hit = float(max(1e-3, temperature_hit))
     sigma_floor = float(max(0.0, sigma_floor))
+
+    if getattr(model, "variation_version", 1) == 2 and keep_ref_outside_mask:
+        return _vary_bars(model, hit, vel, edit_fraction, temperature_hit, n_iters, sigma_floor)
 
     for _ in range(n_iters):
         # mask: 1 where we ask the model to rewrite

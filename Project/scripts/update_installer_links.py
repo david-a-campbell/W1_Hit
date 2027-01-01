@@ -83,7 +83,7 @@ li {{ margin: 12px 0; }}
 </ol>
 <p>Everything needed to run W1 Hit is included.</p>
 <h2>Open in Ableton</h2>
-<p>Find <strong>User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit → w1_hit.amxd</strong>. Drag it onto a MIDI track before your Drum Rack or instrument.</p>
+<p>Open <strong>User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit</strong>. Drag <strong>W1 HIT v2.amxd</strong> onto a MIDI track before your Drum Rack or instrument. If you installed version 1, use <strong>w1_hit.amxd</strong>.</p>
 <p class="small">Updating? Run the installer and select the same User Library. Your personal MIDI files are kept.</p>
 <p class="small"><a href="https://github.com/{repo}/releases/latest">Release notes</a> · <a href="https://github.com/{repo}/blob/main/Project/README.md#make-your-first-pattern">Make your first pattern</a></p>
 </main></body>

@@ -39,6 +39,8 @@ class InstallerLinksTests(unittest.TestCase):
             self.assertNotIn('W1_Hit-2.0.0-', readme + page)
             self.assertIn('Example songs created with W1 Hit', readme)
             self.assertIn('## Your MIDI files', readme)
+            self.assertIn('W1 HIT v2.amxd', readme)
+            self.assertIn('W1 HIT v2.amxd', page)
             self.assertIn('<!doctype html>', page)
             self.assertEqual({p.name for p in root.iterdir()}, {'Project', 'Installers.html'})
             self.assertIn('/blob/main/Project/README.md#make-your-first-pattern', page)

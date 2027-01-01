@@ -32,14 +32,14 @@ def refresh(release, repo, root=ROOT):
         links.append((label, url, button))
 
     root = Path(root)
-    readme = root / 'Project/README.md'
+    readme = root / 'README.md'
     text = readme.read_text()
     table = f'| Computer | W1 Hit {version} installer |\n| --- | --- |\n'
     table += '\n'.join(f'| {label} | [{button}]({url}) |' for label, url, button in links)
     pattern = r'^\| Computer \| W1 Hit [^\n]+ installer \|\n(?:\|[^\n]*\|\n?){4}'
     updated, count = re.subn(pattern, lambda _: table + '\n', text, flags=re.M)
     if count != 1:
-        raise ValueError('Expected one installer download table in Project/README.md')
+        raise ValueError('Expected one installer download table in README.md')
 
     cards = '\n'.join(f'<a class="download" href="{html.escape(url, quote=True)}"><strong>{html.escape(label)}</strong><span>{html.escape(button)} ↗</span></a>' for label, url, button in links)
     page = f'''<!doctype html>
@@ -85,7 +85,7 @@ li {{ margin: 12px 0; }}
 <h2>Open in Ableton</h2>
 <p>Open <strong>User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit</strong>. Drag <strong>W1 HIT v2.amxd</strong> onto a MIDI track before your Drum Rack or instrument. If you installed version 1, use <strong>w1_hit.amxd</strong>.</p>
 <p class="small">Updating? Run the installer and select the same User Library. Your personal MIDI files are kept.</p>
-<p class="small"><a href="https://github.com/{repo}/releases/latest">Release notes</a> · <a href="https://github.com/{repo}/blob/main/Project/README.md#make-your-first-pattern">Make your first pattern</a></p>
+<p class="small"><a href="https://github.com/{repo}/releases/latest">Release notes</a> · <a href="https://github.com/{repo}/blob/main/README.md#make-your-first-pattern">Make your first pattern</a></p>
 </main></body>
 </html>
 '''
@@ -101,7 +101,7 @@ def main():
     parser.add_argument('--repo', default='david-a-campbell/W1_Hit')
     args = parser.parse_args()
     version = refresh(json.loads(args.release_json.read_text()), args.repo)
-    print(f'Updated Project/README.md and Installers.html for W1 Hit {version}')
+    print(f'Updated README.md and Installers.html for W1 Hit {version}')
 
 
 if __name__ == '__main__':

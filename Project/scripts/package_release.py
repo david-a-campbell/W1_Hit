@@ -21,7 +21,9 @@ def build(destination):
             if path.name == 'seed_input_cache.pt' or path.suffix == '.pyc':
                 continue
             archive.write(ROOT / path, Path('W1_Hit') / path.relative_to(DEVICE))
-        archive.write(ROOT / 'README.md', 'W1_Hit/README.md')
+        readme = (ROOT.parent / 'README.md').read_text()
+        archive.writestr('W1_Hit/README.md', readme.replace('](Project/assets/', '](https://raw.githubusercontent.com/david-a-campbell/W1_Hit/main/Project/assets/').replace(
+            '](Project/', '](https://github.com/david-a-campbell/W1_Hit/blob/main/Project/'))
         archive.write(ROOT / 'LICENSE', 'W1_Hit/LICENSE.txt')
         seed_root = DEVICE / 'w1_hit_infer/MIDI'
         manifest = {Path(name).relative_to(seed_root).as_posix(): hashlib.sha256((ROOT / name).read_bytes()).hexdigest()

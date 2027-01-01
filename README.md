@@ -6,7 +6,7 @@
 
 ## 🎥 Watch W1 Hit in Action
 
-[![Watch Demo](assets/images/youtube.png)](https://www.youtube.com/watch?v=_T7xdkHrhdY&list=PLsiOsr6GTMwA_rPbjW5LoMZNaP5CVeZ2F)
+[![Watch Demo](Project/assets/images/youtube.png)](https://www.youtube.com/watch?v=_T7xdkHrhdY&list=PLsiOsr6GTMwA_rPbjW5LoMZNaP5CVeZ2F)
 
 🇯🇲 Example songs created with W1 Hit:  
 [Riddim 1](https://drive.google.com/file/d/1S0ALTq5Npl47KQ3VaoLrNTd0RcNZU6xY/view?usp=sharing)
@@ -69,7 +69,7 @@ The seed comes from a random pitch lane in the bundled or personal MIDI files, *
 | Raw | Plays the current source lane with its original timing, note lengths and velocities. All three knobs reset and stay disabled until you switch Raw off to restore the cleaned seed. |
 | Next Rhythm | Picks a fresh source without model inference and resets the knobs. |
 
-![W1 HIT v2 controls including Next Rhythm, Voice Select, Raw and the three variation knobs](assets/images/w1_hit_annotated.png)
+![W1 HIT v2 controls including Next Rhythm, Voice Select, Raw and the three variation knobs](Project/assets/images/w1_hit_annotated.png)
 
 ## Your MIDI files
 
@@ -105,7 +105,7 @@ All three installers pass automated clean-install, upgrade, personal-MIDI preser
 W1 Hit uses a Temporal Convolutional Network (TCN) on eight-bar, sixteenth-note MIDI grids. Each pitch lane provides a single-voice sample with hit and velocity data.
 
 - `Max MIDI Effect/W1_Hit/` contains the complete device runtime, installers, model, and MIDI seeds.
-- [Train and audition W1 Hit](HitGenerator/README.md) with the [notebook](HitGenerator/hit_generator.ipynb) or `python HitGenerator/train.py`. Each run saves its own model and recovery checkpoint, separate from the installed device.
+- [Train and audition W1 Hit](Project/HitGenerator/README.md) with the [notebook](Project/HitGenerator/hit_generator.ipynb) or `python HitGenerator/train.py`. Each run saves its own model and recovery checkpoint, separate from the installed device.
 - `Max MIDI Effect/W1_Hit/w1_hit_infer/Loader/models/` holds the inference model. The loader picks the first `.pt` filename in sorted order. New variation checkpoints use the updated sampler in this checkout. Rebuild the packaged runtime to include that behavior in an installer.
 - `Max MIDI Effect/W1_Hit/w1_hit_infer/MIDI/` holds the bundled seed MIDI files.
 - `scripts/package_release.py` builds the complete release ZIP: `python3 scripts/package_release.py`.

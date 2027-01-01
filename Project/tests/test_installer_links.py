@@ -27,10 +27,10 @@ class InstallerLinksTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'Project').mkdir()
-            (root / 'Project/README.md').write_text((ROOT / 'README.md').read_text())
+            (root / 'README.md').write_text((ROOT.parent / 'README.md').read_text())
             links.refresh(release('2.0.0'), 'david-a-campbell/W1_Hit', root)
             links.refresh(release('2.0.1'), 'david-a-campbell/W1_Hit', root)
-            readme = (root / 'Project/README.md').read_text()
+            readme = (root / 'README.md').read_text()
             page = (root / 'Installers.html').read_text()
             for _, suffix, _ in links.PLATFORMS:
                 filename = f'W1_Hit-2.0.1-{suffix}'
@@ -42,21 +42,21 @@ class InstallerLinksTests(unittest.TestCase):
             self.assertIn('W1 HIT v2.amxd', readme)
             self.assertIn('W1 HIT v2.amxd', page)
             self.assertIn('<!doctype html>', page)
-            self.assertEqual({p.name for p in root.iterdir()}, {'Project', 'Installers.html'})
-            self.assertIn('/blob/main/Project/README.md#make-your-first-pattern', page)
+            self.assertEqual({p.name for p in root.iterdir()}, {'Project', 'README.md', 'Installers.html'})
+            self.assertIn('/blob/main/README.md#make-your-first-pattern', page)
 
     def test_incomplete_release_leaves_both_pages_unchanged(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root / 'Project').mkdir()
-            original = (ROOT / 'README.md').read_text()
-            (root / 'Project/README.md').write_text(original)
+            original = (ROOT.parent / 'README.md').read_text()
+            (root / 'README.md').write_text(original)
             (root / 'Installers.html').write_text('previous downloads')
             data = release('2.0.0')
             data['assets'].pop()
             with self.assertRaisesRegex(ValueError, 'not ready'):
                 links.refresh(data, 'david-a-campbell/W1_Hit', root)
-            self.assertEqual((root / 'Project/README.md').read_text(), original)
+            self.assertEqual((root / 'README.md').read_text(), original)
             self.assertEqual((root / 'Installers.html').read_text(), 'previous downloads')
 
     def test_draft_release_is_not_published_to_download_pages(self):

@@ -6,7 +6,7 @@
 
 ## 🎥 Watch W1 Hit in Action
 
-[![Watch Demo](assets/images/youtube.png)](https://www.youtube.com/watch?v=ORlLNOC8kSM)
+[![Watch Demo](assets/images/youtube.png)](https://www.youtube.com/watch?v=_T7xdkHrhdY&list=PLsiOsr6GTMwA_rPbjW5LoMZNaP5CVeZ2F)
 
 🇯🇲 Example songs created with W1 Hit:  
 [Riddim 1](https://drive.google.com/file/d/1S0ALTq5Npl47KQ3VaoLrNTd0RcNZU6xY/view?usp=sharing)

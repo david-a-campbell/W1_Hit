@@ -24,11 +24,11 @@ W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Liv
 
 ### 1. Download for your computer
 
-| Computer | W1 Hit 1.1.2 installer |
+| Computer | W1 Hit 2.0.0 installer |
 | --- | --- |
-| Mac with Apple Silicon (M-series) | [Download for Apple Silicon](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-macOS-arm64.dmg) |
-| Mac with Intel processor | [Download for Intel Mac](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-macOS-x86_64.dmg) |
-| Windows, Intel/AMD 64-bit | [Download for Windows](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-Windows-x64.exe) |
+| Mac with Apple Silicon (M-series) | [Download for Apple Silicon](https://github.com/david-a-campbell/W1_Hit/releases/download/v2.0.0/W1_Hit-2.0.0-macOS-arm64.dmg) |
+| Mac with Intel processor | [Download for Intel Mac](https://github.com/david-a-campbell/W1_Hit/releases/download/v2.0.0/W1_Hit-2.0.0-macOS-x86_64.dmg) |
+| Windows, Intel/AMD 64-bit | [Download for Windows](https://github.com/david-a-campbell/W1_Hit/releases/download/v2.0.0/W1_Hit-2.0.0-Windows-x64.exe) |
 
 Already have these files on your computer? Open **Installers.html** in the main folder in your browser for a simple download page.
 

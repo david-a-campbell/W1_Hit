@@ -92,6 +92,7 @@ def main():
         if ok:
             status.set('Installed. Load w1_hit.amxd in Ableton Live.\nPersonal MIDI: ' + result['user_midi'])
             messagebox.showinfo('W1 Hit installed', 'Installation complete. Your MIDI files are preserved.\n\n' + result['device'])
+            root.destroy()
         else:
             status.set('Installation did not complete.')
             messagebox.showerror('Installation error', result)

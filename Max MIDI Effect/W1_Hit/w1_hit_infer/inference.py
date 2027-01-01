@@ -237,7 +237,14 @@ def main() -> None:
     parser.add_argument("--keep_seed_input", action="store_true")
     args = parser.parse_args()
     if args.self_test:
-        load_first_model(device='cpu')
+        if mido is None:
+            raise ImportError("MIDI parsing dependency could not be loaded.") from _mido_err
+        model = load_first_model(device='cpu')
+        steps = args.bars * args.steps_per_bar
+        with torch.inference_mode():
+            output = model(torch.zeros(1, model.in_proj.in_channels, steps))
+        if any(value.shape != (1, steps) or not torch.isfinite(value).all() for value in output.values()):
+            raise RuntimeError("The model failed its synthetic inference self-test.")
         print(json.dumps({'ok': True, 'device_root': DEVICE_ROOT, 'user_midi': str(user_midi_dir())}))
         return
 

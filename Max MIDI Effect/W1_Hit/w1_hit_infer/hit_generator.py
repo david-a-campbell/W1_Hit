@@ -7,11 +7,25 @@
 
 from __future__ import annotations
 
+import math
+import platform
+import sys
 from typing import Dict, Tuple, Optional
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+
+
+_INTEL_MAC = sys.platform == "darwin" and platform.machine() == "x86_64"
+
+
+def gelu(x: torch.Tensor) -> torch.Tensor:
+    if _INTEL_MAC and x.device.type == "cpu":
+        # The bundled Intel Mac PyTorch wheel can fail to create the oneDNN
+        # GELU primitive. Evaluate the same exact GELU with basic tensor ops.
+        return 0.5 * x * (1.0 + torch.erf(x / math.sqrt(2.0)))
+    return F.gelu(x)
 
 
 # ----------------------------
@@ -64,12 +78,12 @@ class TCNBlock(nn.Module):
 
         x = self.conv1(x)
         x = self.norm1(x)
-        x = F.gelu(x)
+        x = gelu(x)
         x = self.dropout(x)
 
         x = self.conv2(x)
         x = self.norm2(x)
-        x = F.gelu(x)
+        x = gelu(x)
         x = self.dropout(x)
 
         return x + residual

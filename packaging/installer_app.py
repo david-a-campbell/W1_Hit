@@ -1,0 +1,80 @@
+"""Small native-window installer; dependencies are already inside the payload."""
+from pathlib import Path
+import json
+import os
+import sys
+import tempfile
+import threading
+
+if getattr(sys, 'frozen', False):
+    RESOURCES = Path(sys._MEIPASS)
+else:
+    RESOURCES = Path(__file__).resolve().parent
+from installer_core import install, library_candidates, validate_payload
+
+
+def self_test():
+    payload = validate_payload(RESOURCES / 'payload')
+    with tempfile.TemporaryDirectory(prefix='W1 Hit installer test ') as temp:
+        os.environ['W1_HIT_USER_DATA'] = str(Path(temp) / 'personal')
+        library = Path(temp) / 'User Library'
+        library.mkdir()
+        first = install(payload, library)
+        custom = Path(first['device']) / 'w1_hit_infer/MIDI/user-added.mid'
+        custom.write_bytes(b'private user seed for migration test')
+        result = install(payload, library)
+        assert (Path(result['user_midi']) / custom.name).read_bytes() == b'private user seed for migration test'
+        assert result['backup'] and Path(result['backup']).exists()
+        print(json.dumps({'ok': True, 'install_upgrade_migration': True}))
+
+
+def main():
+    if '--self-test' in sys.argv:
+        self_test()
+        return
+    import tkinter as tk
+    from tkinter import filedialog, messagebox, ttk
+    root = tk.Tk()
+    root.title('Install W1 Hit')
+    root.geometry('640x310')
+    frame = ttk.Frame(root, padding=22)
+    frame.pack(fill='both', expand=True)
+    ttk.Label(frame, text='Install W1 Hit', font=('', 22, 'bold')).pack(anchor='w')
+    ttk.Label(frame, text='Close Ableton Live first. Choose its User Library below.\nPython and dependencies are included; no separate setup is needed.').pack(anchor='w', pady=12)
+    candidates = library_candidates()
+    folder = tk.StringVar(value=str(candidates[0]))
+    row = ttk.Frame(frame)
+    row.pack(fill='x')
+    box = ttk.Combobox(row, textvariable=folder, values=[str(p) for p in candidates])
+    box.pack(side='left', fill='x', expand=True)
+    ttk.Button(row, text='Browse…', command=lambda: folder.set(filedialog.askdirectory(title='Choose Ableton User Library') or folder.get())).pack(side='right')
+    status = tk.StringVar(value='Personal MIDI is stored separately and preserved during updates.')
+    ttk.Label(frame, textvariable=status, wraplength=590).pack(anchor='w', pady=16)
+    results = []
+    def worker(destination):
+        try: results.append((True, install(RESOURCES / 'payload', destination)))
+        except Exception as exc: results.append((False, str(exc)))
+    def poll():
+        if not results:
+            root.after(100, poll)
+            return
+        ok, result = results.pop()
+        button.configure(state='normal')
+        if ok:
+            status.set('Installed. Load w1_hit.amxd in Ableton Live.\nPersonal MIDI: ' + result['user_midi'])
+            messagebox.showinfo('W1 Hit installed', 'Installation complete. Your MIDI files are preserved.\n\n' + result['device'])
+        else:
+            status.set('Installation did not complete.')
+            messagebox.showerror('Installation error', result)
+    def begin():
+        button.configure(state='disabled')
+        status.set('Installing… Please keep this window open.')
+        threading.Thread(target=worker, args=(folder.get(),), daemon=True).start()
+        root.after(100, poll)
+    button = ttk.Button(frame, text='Install / Update', command=begin)
+    button.pack(anchor='e')
+    root.mainloop()
+
+
+if __name__ == '__main__':
+    main()

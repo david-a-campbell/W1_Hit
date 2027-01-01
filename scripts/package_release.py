@@ -23,6 +23,11 @@ def build(destination):
             archive.write(ROOT / path, Path('W1_Hit') / path.relative_to(DEVICE))
         archive.write(ROOT / 'README.md', 'W1_Hit/README.md')
         archive.write(ROOT / 'LICENSE', 'W1_Hit/LICENSE.txt')
+        seed_root = DEVICE / 'w1_hit_infer/MIDI'
+        manifest = {Path(name).relative_to(seed_root).as_posix(): hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
+                    for name in filter(None, files) if Path(name).is_relative_to(seed_root) and Path(name).suffix.lower() in ('.mid', '.midi')}
+        import json
+        archive.writestr('W1_Hit/install/bundled-midi-manifest.json', json.dumps(manifest, indent=2) + '\n')
     digest = hashlib.sha256(destination.read_bytes()).hexdigest()
     destination.with_suffix(destination.suffix + '.sha256').write_text(f'{digest}  {destination.name}\n')
     print(f'{destination} ({destination.stat().st_size:,} bytes)\nSHA256 {digest}')

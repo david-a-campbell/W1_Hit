@@ -8,8 +8,12 @@ import torch
 from typing import Dict, List, Tuple
 
 # ---- make imports work no matter what cwd is ----
-THIS_DIR = os.path.dirname(os.path.abspath(__file__))          # .../w1_hit_infer
-DEVICE_ROOT = os.path.dirname(THIS_DIR)                        # .../W1 Hit
+if getattr(sys, 'frozen', False):
+    DEVICE_ROOT = os.environ.get('W1_HIT_DEVICE_ROOT') or str(__import__('pathlib').Path(sys.executable).resolve().parents[2])
+    THIS_DIR = os.path.join(DEVICE_ROOT, 'w1_hit_infer')
+else:
+    THIS_DIR = os.path.dirname(os.path.abspath(__file__))
+    DEVICE_ROOT = os.path.dirname(THIS_DIR)
 
 if THIS_DIR not in sys.path:
     sys.path.insert(0, THIS_DIR)
@@ -18,6 +22,7 @@ if DEVICE_ROOT not in sys.path:
 
 from random_midi_input import generate_random_single_voice_sample, RandomMidiInputConfig
 from hit_generator import SingleVoiceTCN
+from user_data import user_data_dir, user_midi_dir, seed_files
 
 # New API (added in your updated model code)
 try:
@@ -40,11 +45,7 @@ def log(debug: bool, msg: str) -> None:
 
 
 def resolve_seed_cache_path() -> str:
-    # Store next to Loader so it works regardless of cwd (patch dir vs w1_hit_infer dir)
-    loader_dir = resolve_first_existing_dir([os.path.join(THIS_DIR, "Loader")])
-    if loader_dir is None:
-        return "seed_input_cache.pt"
-    return os.path.join(loader_dir, "seed_input_cache.pt")
+    return str(user_data_dir() / 'seed_input_cache.pt')
 
 
 def save_seed_input(path: str, hit: torch.Tensor, vel: torch.Tensor, meta: dict) -> None:
@@ -192,25 +193,10 @@ def pick_random_nonempty_sample_from_midi_folder(
     # - midi_dir passed as "MIDI" when cwd is patch dir
     # - midi_dir passed as "MIDI" when cwd is w1_hit_infer (still ok)
     # - OR user passes w1_hit_infer/MIDI
-    candidates = [midi_dir]
-    if midi_dir == "MIDI":
-        candidates.append(os.path.join(THIS_DIR, "MIDI"))
-    resolved = next((d for d in candidates if os.path.isdir(d)), None)
-
-    log(debug, f"midi_dir arg={midi_dir} candidates={candidates} resolved={resolved}")
-
-    if resolved is None:
-        raise FileNotFoundError(f"MIDI folder not found. Tried: {candidates}")
-
-    files = [
-        os.path.join(resolved, f)
-        for f in os.listdir(resolved)
-        if f.lower().endswith((".mid", ".midi"))
-    ]
-    log(debug, f"Found {len(files)} midi files in {resolved}")
-
+    files = [str(p) for p in seed_files(os.path.join(THIS_DIR, 'MIDI'), midi_dir)]
+    log(debug, f'Found {len(files)} MIDI files (bundled + user seeds, or explicit override)')
     if not files:
-        raise FileNotFoundError(f"No .mid/.midi files found in {resolved}")
+        raise FileNotFoundError(f'No .mid/.midi files found for {midi_dir}')
 
     random.shuffle(files)
 
@@ -234,6 +220,7 @@ def pick_random_nonempty_sample_from_midi_folder(
 
 def main() -> None:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true", help="Verify runtime/model without generating music")
     parser.add_argument("--midi_dir", type=str, default="MIDI")
     parser.add_argument("--bars", type=int, default=8)
     parser.add_argument("--steps_per_bar", type=int, default=16)
@@ -249,6 +236,10 @@ def main() -> None:
     parser.add_argument("--gen_from_midi", action="store_true")
     parser.add_argument("--keep_seed_input", action="store_true")
     args = parser.parse_args()
+    if args.self_test:
+        load_first_model(device='cpu')
+        print(json.dumps({'ok': True, 'device_root': DEVICE_ROOT, 'user_midi': str(user_midi_dir())}))
+        return
 
     debug = bool(args.debug)
 

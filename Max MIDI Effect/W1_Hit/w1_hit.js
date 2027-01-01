@@ -68,6 +68,14 @@ function getBundledPython() {
   return py;
 }
 
+function getFrozenRuntime() {
+  return path.join(__dirname, 'runtime', 'w1-hit-inference',
+    process.platform === 'win32' ? 'w1-hit-inference.exe' : 'w1-hit-inference');
+}
+function haveRuntime() {
+  return exists(getFrozenRuntime()) || exists(getBundledPython());
+}
+
 // ---------------- UTILS ----------------
 function dpost(msg) {
   if (CFG.debug) maxApi.post("[w1_hit] " + msg);
@@ -153,7 +161,8 @@ function runPython() {
     dpost(`__dirname=${__dirname}`);
     dpost(`SCRIPT_PATH=${SCRIPT_PATH} exists=${exists(SCRIPT_PATH)}`);
     dpost(`args=${JSON.stringify(args)}`);
-    const pythonPath = getBundledPython();
+    const frozen = exists(getFrozenRuntime());
+    const pythonPath = frozen ? getFrozenRuntime() : getBundledPython();
     dpost(`pythonPath=${pythonPath} exists=${exists(pythonPath)}`);
 
     if (!exists(pythonPath)) {
@@ -164,9 +173,9 @@ function runPython() {
       return;
     }
 
-    const p = spawn(pythonPath, args, {
+    const p = spawn(pythonPath, frozen ? args.slice(1) : args, {
       cwd: __dirname,
-      env: process.env,
+      env: { ...process.env, W1_HIT_DEVICE_ROOT: __dirname },
     });
 
     let out = "";
@@ -214,7 +223,7 @@ function getInstallerPath() {
 let installInProgress = false;
 
 function runInstallerIfNeeded() {
-  if (exists(getBundledPython()) || installInProgress) return;
+  if (haveRuntime() || installInProgress) return;
   const installer = getInstallerPath();
   if (!exists(installer)) {
     maxApi.post(`[w1_hit] Missing installer: ${installer}`);
@@ -310,7 +319,7 @@ async function generate() {
 }
 
 // Installation is explicit: opening a set must not install system software.
-if (!exists(getBundledPython())) {
+if (!haveRuntime()) {
   maxApi.post("[w1_hit] Run the installer in the install/ folder before generating.");
 }
 

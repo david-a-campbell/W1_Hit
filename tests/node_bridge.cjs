@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 const source = fs.readFileSync(path.join(__dirname, '../Max MIDI Effect/W1_Hit/w1_hit.js'), 'utf8');
 
-function harness(installed = true) {
+function harness(installed = true, frozen = false) {
   const handlers = {}, outlets = [], children = [], calls = [];
   const api = { post() {}, outlet: (message) => outlets.push(message), addHandler: (name, fn) => handlers[name] = fn };
   vm.runInNewContext(source, {
@@ -14,7 +14,7 @@ function harness(installed = true) {
     require(name) {
       if (name === 'max-api') return api;
       if (name === 'path') return path;
-      if (name === 'fs') return { existsSync: (p) => !p.includes('.venv') || installed };
+      if (name === 'fs') return { existsSync: (p) => p.includes('/runtime/') ? frozen : (!p.includes('.venv') || installed) };
       if (name === 'child_process') return { spawn(command, args, options) {
         calls.push({ command, args, options });
         const child = new EventEmitter(); child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
@@ -43,6 +43,12 @@ function harness(installed = true) {
   const retry = h.handlers.bang(); h.children[2].emit('error', Error('failed')); await retry;
   assert.equal(h.children.length, 3, 'lock must clear after error');
 
+  const packaged = harness(false, true);
+  const packagedRun = packaged.handlers.bang();
+  assert.ok(packaged.calls[0].command.endsWith('/runtime/w1-hit-inference/w1-hit-inference'));
+  assert.equal(packaged.calls[0].args[0], '--midi_dir');
+  assert.equal(packaged.calls[0].options.env.W1_HIT_DEVICE_ROOT, '/User Library/Max MIDI Effect/W1_Hit');
+  packaged.children[0].emit('error', Error('smoke check')); await packagedRun;
   const setup = harness(false);
   assert.equal(setup.calls.length, 0, 'loading must not install software');
   setup.handlers.install_deps();

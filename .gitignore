@@ -6,3 +6,6 @@ __pycache__/
 .w1_hit_constraints.txt
 seed_input_cache.pt
 dist/
+
+build/
+*.spec

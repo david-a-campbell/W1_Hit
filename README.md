@@ -22,6 +22,18 @@ W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Liv
 
 ## Setup
 
+**You need:** Ableton Live with Max for Live and Node for Max. Close Live before installing or updating.
+
+1. Download the installer for your computer from [GitHub Releases](https://github.com/david-a-campbell/W1_Hit/releases), when available: **macOS arm64** for Apple Silicon, **macOS x86_64** for Intel, or **Windows x64** for Intel/AMD PCs.
+2. On Mac, open the DMG and launch **W1 Hit Installer**. On Windows, open the installer EXE.
+3. Check the detected **Ableton User Library** location (use Browse for a custom location), then click **Install / Update**. Python, PyTorch, the model, and bundled seeds are included; no separate dependency installer is required.
+4. Open Live and load **User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit → w1_hit.amxd** before a Drum Rack or instrument.
+
+The automated Mac builds currently target macOS 15 or later. Windows builds target x64 Windows; Windows ARM is not included. Signing/notarization depends on the repository's Apple credentials being configured. Unsigned builds are test artifacts, not signed public releases.
+
+<details>
+<summary>Installing the source ZIP or older 1.0.0 release</summary>
+
 **You need:** Ableton Live 11 or later with Max for Live, and Max 8.5.8 or later with Node for Max. Use Live Suite or Live Standard with the Max for Live add-on. Internet access is needed during installation to download Python packages.
 
 1. **Download and extract** [W1_Hit-1.0.0.zip](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.0.0/W1_Hit-1.0.0.zip). Use the complete release ZIP, rather than the `.amxd` file alone.
@@ -36,6 +48,9 @@ W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Liv
 4. **Load the device.** In Live, drag `w1_hit.amxd` from the installed folder onto a MIDI track **before** a Drum Rack or instrument.
 
 **macOS installer will not open?** Open Terminal, type `bash ` with a trailing space, drag `install_mac.command` into Terminal, and press Return. The path is handled correctly even when it contains spaces.
+
+
+</details>
 
 ## Make your first pattern
 
@@ -60,6 +75,19 @@ The seed comes from a random pitch lane in the bundled MIDI files, **not from th
 | Center circle | Generates a rhythm and writes it to the current MIDI clip. |
 
 ![W1 Hit controls](assets/images/w1_hit_annotated.png)
+
+## Your MIDI files
+
+Factory seeds remain in `W1_Hit/w1_hit_infer/MIDI/` and may be replaced by an update. Put your own `.mid` or `.midi` files in the separate personal folder:
+
+- **macOS:** `~/Library/Application Support/W1 Hit/MIDI/`
+- **Windows:** `%LOCALAPPDATA%\W1 Hit\MIDI\`
+
+Normal generation reads both factory and personal MIDI seeds, including subfolders. The selected Live clip is still the output destination, not a seed. The seed cache also lives outside the device, so updates preserve Lock Seed history. Advanced users can override the personal-data root with `W1_HIT_USER_DATA`.
+
+Before updating an older installation, the installer compares its factory MIDI manifest with the old MIDI folder. Unknown or modified files are copied to the personal folder. Colliding filenames are preserved with a hash suffix. A full backup of the previous device is retained in a hidden `.W1_Hit-backup-…` sibling folder in the User Library. Keep it until you verify the update; it can occupy substantial disk space because it includes the old runtime. Existing personal MIDI is never replaced or removed by this installer.
+
+**Manual replacement of the device folder cannot preserve files already deleted before running the installer. Back up your old MIDI folder before manually replacing it.**
 
 ## Troubleshooting
 
@@ -94,3 +122,25 @@ Contributions, issues, and suggestions are welcome.
 </details>
 
 Created by W1NGY. Free and open source under the [MIT license](https://github.com/david-a-campbell/W1_Hit/blob/main/LICENSE).
+
+## Automated installers and signing
+
+`.github/workflows/installers.yml` builds offline installers on three native GitHub runners: macOS Apple Silicon, macOS Intel, and Windows x64. Each build checks the packaged inference runtime without generating music, then tests a temporary install and upgrade, including personal-MIDI preservation. It never installs into the runner's actual User Library.
+
+- **Test builds:** Actions → Build W1 Hit installers → Run workflow → enter a version. Download the artifacts from that workflow run.
+- **Release builds:** publishing a versioned GitHub release triggers the builds and attaches the installers and SHA-256 files to that release.
+- **Local build:** install Python 3.11, `numpy<2`, `mido`, `torch==2.2.2`, and `pyinstaller>=6.11,<7`, then run `python packaging/build_installers.py --version 1.1.0` on the target OS. Windows builders should use PyTorch's CPU wheel index to avoid bundling CUDA dependencies.
+
+The standalone runtime is selected automatically by the Node bridge. Source installs retain `.venv` support. The installers run as the logged-in user, request no Accessibility permission, and do not modify Homebrew or system Python. Windows EXEs are currently unsigned; configure a Windows signing provider separately before presenting them as signed builds.
+
+For signed/notarized Mac artifacts, configure these GitHub Actions secrets:
+
+| Secret | Value |
+| --- | --- |
+| `MACOS_CERTIFICATE_P12` | Base64-encoded **Developer ID Application** certificate and private key exported as a password-protected P12 |
+| `MACOS_CERTIFICATE_PASSWORD` | Password for that P12 |
+| `APPLE_ID` | Apple Developer account email used for notarization |
+| `APPLE_APP_PASSWORD` | App-specific password for that account |
+| `APPLE_TEAM_ID` | Apple Developer team ID |
+
+Developer ID Application is for downloads outside the App Store; Apple Development and Apple Distribution certificates do not replace it. Builds without credentials produce unsigned artifacts. Builds with credentials import them into a temporary runner keychain, sign the embedded code and DMG, submit the DMG for notarization, and staple the ticket. Secrets and certificates must never be committed to Git. Test downloaded, quarantined builds on separate Macs and a Windows PC before announcing a release.

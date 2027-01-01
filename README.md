@@ -20,7 +20,7 @@ W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Liv
 
 ## Install W1 Hit
 
-**You need:** Ableton Live 11 or later with Max for Live and Node for Max (Live Suite, or Standard with the Max for Live add-on). Mac installers require macOS 15 or later; the Windows installer is for x64 Intel/AMD PCs.
+**You need:** Ableton Live 11 or newer with Max for Live, which is included in Suite or available as an add-on for Standard. Mac requires macOS 15 or newer; Windows requires a 64-bit Intel/AMD PC.
 
 ### 1. Download for your computer
 
@@ -30,8 +30,6 @@ W1 Hit generates eight-bar, single-voice drum rhythms directly in an Ableton Liv
 | Mac with Intel processor | [Download Intel DMG](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-macOS-x86_64.dmg) |
 | Windows, Intel/AMD 64-bit | [Download Windows installer](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-Windows-x64.exe) |
 
-Both Mac installers are signed by **Kiwi Pineapple LLC** and notarized by Apple. The Windows installer is currently unsigned. [All release files and checksums](https://github.com/david-a-campbell/W1_Hit/releases/latest).
-
 ### 2. Install
 
 1. **Close Ableton Live.**
@@ -39,24 +37,13 @@ Both Mac installers are signed by **Kiwi Pineapple LLC** and notarized by Apple.
 3. Confirm the detected **Ableton User Library**. If you use a custom location, choose it with **Browse…**. Click **Install / Update**.
 4. When installation completes, click **OK** to close the installer. On Mac, you can then eject the installer disk image.
 
-The installer includes Python, PyTorch, the trained model, and bundled MIDI seeds.
+Everything needed to run W1 Hit is included.
 
 ### 3. Open in Ableton
 
 Open Live and find **User Library → Presets → MIDI Effects → Max MIDI Effect → W1_Hit → w1_hit.amxd**. Drag it onto a MIDI track **before** a Drum Rack or instrument, then follow “Make your first pattern” below.
 
 **Updating?** Use the new installer with the same User Library. Your personal MIDI is preserved automatically; you do not need to delete the old installation first. See [Your MIDI files](#your-midi-files) for where to add your own seeds.
-
-<details>
-<summary>Manual installation from source (developers)</summary>
-
-Download and extract the [complete source device ZIP](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-source.zip). Keep the entire `W1_Hit` folder together; the `.amxd` alone is insufficient.
-
-Move `W1_Hit` into **User Library → Presets → MIDI Effects → Max MIDI Effect**. Then run `install/install_mac.command` on Mac or `install/install_win.bat` on Windows. These source installers download dependencies into a device-local `.venv` and need internet access. They use Python 3.10–3.12, preferring 3.11, skip Conda, and may install Python through Homebrew or winget if necessary. Opening the device does not install dependencies automatically.
-
-Use the normal installer above for upgrades that need to migrate personal MIDI from an older device folder. Back up personal files before manually replacing any folder.
-
-</details>
 
 ## Make your first pattern
 
@@ -123,13 +110,23 @@ W1 Hit uses a Temporal Convolutional Network (TCN) on eight-bar, sixteenth-note 
 
 The release package includes the device, runtime source, model, MIDI seeds, installers, README, and license. It excludes local virtual environments, seed caches, notebook checkpoints, and OS metadata. On maxforlive.com, use an **external/reference download** listing linking to the release page so users can select their platform; the `.amxd` alone omits required files. See the site's [distribution rules](https://maxforlive.com/library/zip.php).
 
+**Manual installation from source (developers)**
+
+Download and extract the [complete source device ZIP](https://github.com/david-a-campbell/W1_Hit/releases/download/v1.1.2/W1_Hit-1.1.2-source.zip). Keep the entire `W1_Hit` folder together; the `.amxd` alone is insufficient.
+
+Move `W1_Hit` into **User Library → Presets → MIDI Effects → Max MIDI Effect**. Then run `install/install_mac.command` on Mac or `install/install_win.bat` on Windows. These source installers download dependencies into a device-local `.venv` and need internet access. They use Python 3.10–3.12, preferring 3.11, skip Conda, and may install Python through Homebrew or winget if necessary. Opening the device does not install dependencies automatically.
+
+Use the normal installer above for upgrades that need to migrate personal MIDI from an older device folder. Back up personal files before manually replacing any folder.
+
+
 Contributions, issues, and suggestions are welcome.
 
 </details>
 
 Created by W1NGY. Free and open source under the [MIT license](https://github.com/david-a-campbell/W1_Hit/blob/main/LICENSE).
 
-## Automated installers and signing
+<details>
+<summary>Developer builds and signing</summary>
 
 `.github/workflows/installers.yml` builds offline installers on three native GitHub runners: macOS Apple Silicon, macOS Intel, and Windows x64. Each build checks the packaged inference runtime without generating music, then tests a temporary install and upgrade, including personal-MIDI preservation, and loads the model from the installed copy. Mac builds also check the installed framework signatures. It never installs into the runner's actual User Library.
 
@@ -150,3 +147,5 @@ For signed/notarized Mac artifacts, configure these GitHub Actions secrets:
 | `APPLE_TEAM_ID` | Apple Developer team ID |
 
 Developer ID Application is for downloads outside the App Store; Apple Development and Apple Distribution certificates do not replace it. Builds without credentials produce unsigned artifacts. Builds with credentials import them into a temporary runner keychain, sign the embedded code and DMG, submit the DMG for notarization, and staple the ticket. Secrets and certificates must never be committed to Git. Test downloaded, quarantined builds on separate Macs and a Windows PC before announcing a release.
+
+</details>

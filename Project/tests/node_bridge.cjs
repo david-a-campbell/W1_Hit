@@ -57,22 +57,28 @@ function harness(installed = true, frozen = false) {
   changes.handlers.temperature(0.6);
   await settle();
   assert.equal(changes.calls.length, 2);
+  const busy = () => changes.outlets.filter(x => x[0] === 'busy').at(-1)[1];
+  assert.equal(busy(), 1);
   const args = changes.calls[1].args;
   assert.equal(args.includes('--source_only'), false);
   assert.equal(args[args.indexOf('--seed_velocities') + 1], JSON.stringify(original.vel));
   finish(1, { ...original, vel: Array(128).fill(80) });
   await Promise.resolve();
+  assert.equal(busy(), 0);
   changes.handlers.fill_depth(5);
   await settle();
   assert.equal(changes.calls[2].args.at(-1), JSON.stringify(original.vel));
   changes.handlers.variation(0);
   assert.ok(changes.children[2].killed);
+  assert.equal(busy(), 0);
   finish(2, { ...original, vel: Array(128).fill(70) });
   await Promise.resolve();
   assert.equal(changes.outlets.filter(x => x[0] === 'hitvel').at(-1)[1], JSON.stringify(original));
   changes.handlers.variation(0.4);
   await settle();
+  assert.equal(busy(), 1);
   const another = changes.handlers.bang();
+  assert.equal(busy(), 0);
   assert.ok(changes.children[3].killed);
   finish(4, { ...original, vel: Array(128).fill(60) });
   await another;
@@ -86,6 +92,7 @@ function harness(installed = true, frozen = false) {
     { start_time: 0.025, duration: 0.02, velocity: 73 },
     { start_time: 0.075, duration: 0.04, velocity: 99 },
   ];
+  events.push(...events.map(note => ({ ...note, start_time: note.start_time + 1 })));
   const sample = { ...original, raw: events };
   const load = raw.handlers.bang();
   raw.children[0].stdout.emit('data', JSON.stringify(sample));
@@ -104,6 +111,15 @@ function harness(installed = true, frozen = false) {
   raw.handlers.raw(0);
   assert.deepEqual(lastNotes(), cleaned);
   assert.equal(raw.children.length, 1);
+
+  const sparse = harness();
+  const sparseRun = sparse.handlers.bang();
+  sparse.children[0].stdout.emit('data', JSON.stringify({
+    hit: Array.from({length:128}, (_, i) => Number(i < 3)), vel: original.vel,
+  }));
+  sparse.children[0].emit('close', 0);
+  await sparseRun;
+  assert.ok(!sparse.outlets.some(x => x[1] === 'replace_lane'));
 
   const invalid = h.handlers.bang();
   h.children[1].stdout.emit('data', '{"hit":[1],"vel":[500]}'); h.children[1].emit('close', 0);
@@ -164,7 +180,7 @@ function harness(installed = true, frozen = false) {
     const child = live.children.at(-1);
     child.stdout.emit('data', JSON.stringify({
       ...original, vel: Array(128).fill(velocity),
-      raw: [{start_time:offset, duration:0.1, velocity}],
+      raw: [0, 1, 2, 3].map(i => ({start_time:offset + i, duration:0.1, velocity})),
     }));
     child.emit('close', 0);
     await ready;

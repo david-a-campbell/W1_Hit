@@ -56,7 +56,7 @@ In Live, open **User Library → Presets → MIDI Effects → Max MIDI Effect �
 
 The seed comes from a random pitch lane in the bundled or personal MIDI files, **not from the clip you selected in Live**. The selected Live clip receives the result. No MIDI import or model setup is needed for the bundled device.
 
-**Generation replaces the target pitch lane**, including its existing notes between beats 0 and 9999. Other pitches remain unchanged. The result starts at beat zero and spans 128 sixteenth-note steps (eight bars of 4/4); the device does not extend the clip loop for you. A sparse seed can produce an empty rhythm and clear the target lane.
+**Generation replaces the target pitch lane**, including its existing notes between beats 0 and 9999. Other pitches remain unchanged. The result starts at beat zero and spans 128 sixteenth-note steps (eight bars of 4/4); the device does not extend the clip loop for you. Each rhythm has at least four hits. If a variation removes too many, W1 Hit restores the strongest missing hits from the seed.
 
 ## Controls
 
@@ -90,7 +90,7 @@ Before updating an older installation, the installer compares its factory MIDI m
 | --- | --- |
 | Missing Python or dependency error | Close Live and rerun the current installer, selecting the same User Library. The normal installer includes its own runtime; no separate Python setup is needed. |
 | W1 Hit is missing from Live’s browser | Confirm the installer used the same User Library configured in Live. Look under Presets → MIDI Effects → Max MIDI Effect → W1_Hit. |
-| No notes appear | Select an editable MIDI clip in Clip View and check the target pitch. An empty generated rhythm is also possible; click Next Rhythm for another seed. |
+| No notes appear | Select an editable MIDI clip in Clip View and check the target pitch. Choose a source with at least four distinct hits. |
 | Notes appear but there is no sound | Check the instrument/Drum Rack, the selected drum pitch, and the clip's loop length. Play the clip to hear the generated notes. |
 | Voice Select does not respond | Check that the track receives MIDI and that notes reach W1 Hit. |
 | Moving to another computer | Run the installer for that computer’s processor and OS. Copy your personal MIDI folder separately. |

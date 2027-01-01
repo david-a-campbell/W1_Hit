@@ -76,3 +76,15 @@ class DeviceTests(unittest.TestCase):
             for key in ('annotation_name', 'annotation'):
                 self.assertEqual(region[key], target[key])
             self.assertFalse(region.get('hint'))
+
+    def test_spinner_allows_next_rhythm_clicks(self):
+        spinner = self.boxes['obj-72']
+        self.assertEqual(spinner['ignoreclick'], 1)
+        self.assertEqual(spinner['border'], 0)
+        self.assertTrue((DEVICE.parent / spinner['filename']).is_file())
+        for key in ('patching_rect', 'presentation_rect'):
+            x, y, w, h = spinner[key]
+            left, top, width, height = self.boxes['obj-10'][key]
+            self.assertEqual((x + w/2, y + h/2), (left + width/2, top + height/2))
+        self.assertIn({'source': ['obj-62', 1], 'destination': ['obj-72', 0]},
+                      [item['patchline'] for item in self.patch['lines']])

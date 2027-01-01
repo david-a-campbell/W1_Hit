@@ -9,6 +9,8 @@ import argparse
 import traceback
 from typing import Dict, List, Tuple
 
+MIN_HITS = 4
+
 # ---- make imports work no matter what cwd is ----
 if getattr(sys, 'frozen', False):
     DEVICE_ROOT = os.environ.get('W1_HIT_DEVICE_ROOT') or str(__import__('pathlib').Path(sys.executable).resolve().parents[2])
@@ -217,17 +219,19 @@ def pick_velocity_lane(midi_dir, bars, steps_per_bar, debug, nearest, previous=N
         except (OSError, EOFError, ValueError, KeyError) as exc:
             log(debug, f"Skipping unreadable MIDI {path_}: {exc}")
             continue
-        choices = [pitch for pitch, lane in lanes.items() if lane != previous]
+        # Count distinct steps so switching out of Raw also yields four hits.
+        eligible = [pitch for pitch, lane in lanes.items() if sum(map(bool, lane)) >= MIN_HITS]
+        choices = [pitch for pitch in eligible if lanes[pitch] != previous]
         if choices:
             pitch = random.choice(choices)
             return lanes[pitch], raw_lane(mid, pitch, bars * steps_per_bar / 4)
-        if lanes and fallback is None:
-            fallback = previous, raw_lane(mid, next(iter(lanes)), bars * steps_per_bar / 4)
+        if eligible and fallback is None:
+            fallback = previous, raw_lane(mid, eligible[0], bars * steps_per_bar / 4)
 
     if fallback is not None:
         return fallback
 
-    raise RuntimeError("All MIDI files parsed to empty grids within the chosen bars/length.")
+    raise RuntimeError("No MIDI lane has at least four distinct hits in the selected range.")
 
 
 # ---------------------------
@@ -237,7 +241,8 @@ def pick_velocity_lane(midi_dir, bars, steps_per_bar, debug, nearest, previous=N
 def random_seed(args):
     from random_midi_input import generate_random_single_voice_sample, RandomMidiInputConfig
     return generate_random_single_voice_sample(
-        args.n_hits, args.vel_lo, args.vel_hi, RandomMidiInputConfig(args.bars, args.steps_per_bar))
+        max(MIN_HITS, args.n_hits), max(1, args.vel_lo), max(1, args.vel_hi),
+        RandomMidiInputConfig(args.bars, args.steps_per_bar))
 
 
 def main() -> None:
@@ -262,6 +267,8 @@ def main() -> None:
     parser.add_argument("--gen_from_midi", action="store_true")
     parser.add_argument("--keep_seed_input", action="store_true")
     args = parser.parse_args()
+    if args.bars * args.steps_per_bar < MIN_HITS:
+        parser.error("A rhythm needs at least four steps.")
     if args.source_only and args.gen_from_midi:
         velocities, raw = pick_velocity_lane(args.midi_dir, args.bars, args.steps_per_bar,
                                         args.debug, nearest=True, previous=args.previous_velocities)
@@ -305,7 +312,7 @@ def main() -> None:
         # Preserve the standalone CLI's legacy seed cache.
         cache_path = resolve_seed_cache_path()
         cached = load_seed_input(cache_path) if args.keep_seed_input else None
-        if cached is not None:
+        if cached is not None and int(cached[0].sum()) >= MIN_HITS:
             ref_hit, ref_vel, _ = cached
         else:
             if args.gen_from_midi:
@@ -332,6 +339,16 @@ def main() -> None:
 
     hit = h.detach().cpu().numpy().astype(int).tolist()
     vel = (v.detach().cpu().numpy() * 127.0).round().astype(int).tolist()
+
+    # Preserve the strongest original accents if sampling removed too many.
+    missing = MIN_HITS - sum(hit)
+    if missing > 0:
+        source = (ref_vel * 127).round().int().tolist()
+        removed = [i for i, velocity in enumerate(source) if velocity and not hit[i]]
+        if len(removed) < missing:
+            raise ValueError("Select a seed with at least four hits.")
+        for i in sorted(removed, key=source.__getitem__, reverse=True)[:missing]:
+            hit[i], vel[i] = 1, source[i]
 
     # Keep original output format (stdout JSON)
     print(json.dumps({"hit": hit, "vel": vel}))

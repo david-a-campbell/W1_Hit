@@ -42,7 +42,7 @@ let variation = 0;
 let fillDepth = 0;
 let temperature = 0;
 let genFromMidi = true;
-let nHits = 24;              // 1..128
+let nHits = 24;              // 4..128
 let velLo = 40;              // 0..127
 let velHi = 110;             // 0..127
 // Each device owns its original source, even when several tracks run together.
@@ -311,6 +311,9 @@ function sendRhythm(json, newSource = 0) {
     notes = toNotes(json.hit, json.vel);
   }
 
+  if (notes.length < 4) {
+    throw new Error("Fewer than four hits. The clip was left unchanged.");
+  }
   maxApi.outlet(["hitvel", JSON.stringify(json)]);
   maxApi.outlet(["notes", JSON.stringify(notes)]);
 
@@ -340,6 +343,7 @@ function cancelEdit() {
   editRevision++;
   clearTimeout(editTimer);
   if (editProcess) {
+    maxApi.outlet(["busy", 0]);
     editProcess.kill();
     editProcess = null;
   }
@@ -356,13 +360,17 @@ function updateVariation() {
   // Coalesce dial movement and ignore results from superseded requests.
   const revision = editRevision;
   editTimer = setTimeout(async () => {
+    maxApi.outlet(["busy", 1]);
     try {
       const result = await runPython(false);
       if (revision === editRevision) sendRhythm(result);
     } catch (error) {
       if (revision === editRevision) reportError(error);
     } finally {
-      if (revision === editRevision) editProcess = null;
+      if (revision === editRevision) {
+        editProcess = null;
+        maxApi.outlet(["busy", 0]);
+      }
     }
   }, 180);
 }
@@ -396,6 +404,7 @@ if (!haveRuntime()) {
 // ---------------- HANDLERS ----------------
 maxApi.post("[w1_hit] variation model ready");
 maxApi.outlet("ready");
+maxApi.outlet(["busy", 0]);
 
 // Live restored a known result or moved to a lane we cannot identify.
 // Restore local state silently. Replaying a variation here would break redo.
@@ -477,7 +486,7 @@ maxApi.addHandler("gen_from_midi", (v) => {
 });
 
 maxApi.addHandler("n_hits", (v) => {
-  nHits = Math.round(clamp(v, 1, 128, nHits));
+  nHits = Math.round(clamp(v, 4, 128, nHits));
   dpost("n_hits → " + nHits);
 });
 

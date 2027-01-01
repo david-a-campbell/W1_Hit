@@ -25,8 +25,7 @@ with tempfile.TemporaryDirectory(prefix='W1 Hit release ') as temp:
         assert len(data['hit']) == len(data['vel']) == 128
         assert all(h in (0,1) for h in data['hit'])
         assert all(isinstance(v,int) and 0 <= v <= 127 for v in data['vel'])
-        # The stochastic sampler can return silence for sparse seeds.
-        # Validate the output contract here; nonempty output is not guaranteed.
+        assert sum(data['hit']) >= 4
         print(f'Inference passed {args}: {sum(data["hit"])} hits, 128 steps')
     # Check installed Python detection under an actual path with spaces.
     installer = (root / 'install/install_mac.command').read_text()

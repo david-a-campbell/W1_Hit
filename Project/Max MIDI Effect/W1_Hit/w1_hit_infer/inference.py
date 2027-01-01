@@ -1,10 +1,12 @@
+from __future__ import annotations
+
+from collections import defaultdict, deque
 import os
 import sys
 import json
 import random
 import argparse
 import traceback
-import torch
 from typing import Dict, List, Tuple
 
 # ---- make imports work no matter what cwd is ----
@@ -20,16 +22,7 @@ if THIS_DIR not in sys.path:
 if DEVICE_ROOT not in sys.path:
     sys.path.insert(0, DEVICE_ROOT)
 
-from random_midi_input import generate_random_single_voice_sample, RandomMidiInputConfig
-from hit_generator import SingleVoiceTCN
 from user_data import user_data_dir, user_midi_dir, seed_files
-
-# New API (added in your updated model code)
-try:
-    from hit_generator import sample_variation
-except Exception as e:
-    sample_variation = None
-    _import_err = e
 
 # MIDI parsing (same quantization idea as training)
 try:
@@ -50,12 +43,14 @@ def resolve_seed_cache_path() -> str:
 
 def save_seed_input(path: str, hit: torch.Tensor, vel: torch.Tensor, meta: dict) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    import torch
     torch.save({"hit": hit.cpu(), "vel": vel.cpu(), "meta": meta}, path)
 
 
 def load_seed_input(path: str) -> tuple[torch.Tensor, torch.Tensor, dict] | None:
     if not os.path.exists(path):
         return None
+    import torch
     obj = torch.load(path, map_location="cpu", weights_only=True)
     return obj["hit"].float(), obj["vel"].float(), obj.get("meta", {})
 
@@ -99,6 +94,8 @@ def load_first_model(device: str = "cpu", debug: bool = False) -> SingleVoiceTCN
 
 
 def load_model(path, device="cpu") -> SingleVoiceTCN:
+    import torch
+    from hit_generator import SingleVoiceTCN
     checkpoint = torch.load(path, map_location="cpu", weights_only=True)
     config = checkpoint["model_config"]
 
@@ -131,26 +128,29 @@ def _collect_note_ons(mid: "mido.MidiFile") -> List[Tuple[int, int, int]]:
     return events
 
 
-def midi_file_to_multi_pitch_grids(
-    path: str,
-    bars: int = 8,
-    steps_per_bar: int = 16,
-    *,
-    nearest: bool = False,
-) -> Dict[int, Tuple[torch.Tensor, torch.Tensor]]:
-    """
-    Convert a MIDI file into multiple samples, one per pitch.
-    Each sample:
-      hit: (T,) float32 in {0,1}
-      vel: (T,) float32 in [0,1] with 0 where hit==0
-    """
-    if mido is None:
-        raise ImportError(
-            "mido is required to parse MIDI files in inference.py. "
-            "Install it (pip install mido) or run inference in the same env as training."
-        ) from _mido_err
+def raw_lane(mid, pitch, end_beat):
+    """Preserve individual attacks, including hits sharing one grid cell."""
+    notes = []
+    for track in mid.tracks:
+        pending = defaultdict(deque)
+        tick = 0
+        for msg in track:
+            tick += msg.time
+            if msg.type not in ("note_on", "note_off") or msg.note != pitch:
+                continue
+            beat = tick / mid.ticks_per_beat
+            if msg.type == "note_on" and msg.velocity:
+                if beat < end_beat:
+                    note = dict(start_time=beat, velocity=msg.velocity, duration=0.25)
+                    notes.append(note)
+                    pending[msg.channel].append(note)
+            elif pending[msg.channel]:
+                note = pending[msg.channel].popleft()
+                note["duration"] = max(1 / mid.ticks_per_beat, beat - note["start_time"])
+    return sorted(notes, key=lambda note: note["start_time"])
 
-    mid = mido.MidiFile(path)
+
+def midi_velocity_lanes(mid, bars, steps_per_bar, nearest):
     ticks_per_beat = mid.ticks_per_beat
     # Keep legacy seed timing for old checkpoints. New training and sampling
     # share nearest-sixteenth timing, including non-divisible MIDI resolutions.
@@ -176,6 +176,24 @@ def midi_file_to_multi_pitch_grids(
             velocities[pitch] = [0] * T
         velocities[pitch][step] = max(velocities[pitch][step], velocity)
 
+    return velocities
+
+
+def midi_file_to_multi_pitch_grids(
+    path: str,
+    bars: int = 8,
+    steps_per_bar: int = 16,
+    *,
+    nearest: bool = False,
+) -> Dict[int, Tuple[torch.Tensor, torch.Tensor]]:
+    """
+    Convert a MIDI file into multiple samples, one per pitch.
+    Each sample:
+      hit: (T,) float32 in {0,1}
+      vel: (T,) float32 in [0,1] with 0 where hit==0
+    """
+    import torch
+    velocities = midi_velocity_lanes(mido.MidiFile(path), bars, steps_per_bar, nearest)
     grids = {}
     for pitch, values in velocities.items():
         vel = torch.tensor(values, dtype=torch.float32) / 127
@@ -183,21 +201,7 @@ def midi_file_to_multi_pitch_grids(
     return grids
 
 
-def pick_random_nonempty_sample_from_midi_folder(
-    midi_dir: str,
-    bars: int = 8,
-    steps_per_bar: int = 16,
-    debug: bool = False,
-    nearest: bool = False,
-) -> Tuple[torch.Tensor, torch.Tensor]:
-    """
-    Pick a random .mid/.midi file from midi_dir, parse it into pitch-samples,
-    pick a random non-empty pitch sample (>=1 hit), and return (hit, vel).
-    """
-    # Try both layouts:
-    # - midi_dir passed as "MIDI" when cwd is patch dir
-    # - midi_dir passed as "MIDI" when cwd is w1_hit_infer (still ok)
-    # - OR user passes w1_hit_infer/MIDI
+def pick_velocity_lane(midi_dir, bars, steps_per_bar, debug, nearest, previous=None):
     files = [str(p) for p in seed_files(os.path.join(THIS_DIR, 'MIDI'), midi_dir)]
     log(debug, f'Found {len(files)} MIDI files (bundled + user seeds, or explicit override)')
     if not files:
@@ -205,16 +209,23 @@ def pick_random_nonempty_sample_from_midi_folder(
 
     random.shuffle(files)
 
+    fallback = None
     for path_ in files:
-        grids = midi_file_to_multi_pitch_grids(path_, bars=bars, steps_per_bar=steps_per_bar, nearest=nearest)
-        nonempty = [(p, hv) for p, hv in grids.items() if int(hv[0].sum().item()) > 0]
-        log(debug, f"{os.path.basename(path_)} pitches={len(grids)} nonempty={len(nonempty)}")
-
-        if not nonempty:
+        try:
+            mid = mido.MidiFile(path_)
+            lanes = midi_velocity_lanes(mid, bars, steps_per_bar, nearest)
+        except (OSError, EOFError, ValueError, KeyError) as exc:
+            log(debug, f"Skipping unreadable MIDI {path_}: {exc}")
             continue
-        pitch, (hit, vel) = random.choice(nonempty)
-        log(debug, f"Selected pitch={pitch} hits={int(hit.sum().item())}")
-        return hit, vel
+        choices = [pitch for pitch, lane in lanes.items() if lane != previous]
+        if choices:
+            pitch = random.choice(choices)
+            return lanes[pitch], raw_lane(mid, pitch, bars * steps_per_bar / 4)
+        if lanes and fallback is None:
+            fallback = previous, raw_lane(mid, next(iter(lanes)), bars * steps_per_bar / 4)
+
+    if fallback is not None:
+        return fallback
 
     raise RuntimeError("All MIDI files parsed to empty grids within the chosen bars/length.")
 
@@ -223,9 +234,19 @@ def pick_random_nonempty_sample_from_midi_folder(
 # Main
 # ---------------------------
 
+def random_seed(args):
+    from random_midi_input import generate_random_single_voice_sample, RandomMidiInputConfig
+    return generate_random_single_voice_sample(
+        args.n_hits, args.vel_lo, args.vel_hi, RandomMidiInputConfig(args.bars, args.steps_per_bar))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--self-test", action="store_true", help="Verify runtime/model without generating music")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--source_only", action="store_true")
+    mode.add_argument("--seed_velocities", type=json.loads)
+    mode.add_argument("--self-test", action="store_true", help="Verify runtime/model without generating music")
+    parser.add_argument("--previous_velocities", type=json.loads)
     parser.add_argument("--midi_dir", type=str, default="MIDI")
     parser.add_argument("--bars", type=int, default=8)
     parser.add_argument("--steps_per_bar", type=int, default=16)
@@ -241,6 +262,13 @@ def main() -> None:
     parser.add_argument("--gen_from_midi", action="store_true")
     parser.add_argument("--keep_seed_input", action="store_true")
     args = parser.parse_args()
+    if args.source_only and args.gen_from_midi:
+        velocities, raw = pick_velocity_lane(args.midi_dir, args.bars, args.steps_per_bar,
+                                        args.debug, nearest=True, previous=args.previous_velocities)
+        print(json.dumps({"hit": [int(v > 0) for v in velocities], "vel": velocities, "raw": raw}))
+        return
+
+    import torch
     if args.self_test:
         if mido is None:
             raise ImportError("MIDI parsing dependency could not be loaded.") from _mido_err
@@ -257,62 +285,37 @@ def main() -> None:
 
     log(debug, f"Python={sys.version.split()[0]} torch={torch.__version__}")
     log(debug, f"cwd={os.getcwd()}")
-    log(debug, f"argv={sys.argv}")
 
-    if sample_variation is None:
-        raise ImportError(
-            "Could not import sample_variation from hit_generator. "
-            "Make sure your updated hit_generator.py exports sample_variation."
-        ) from _import_err
 
+    if args.source_only:
+        h, v = random_seed(args)
+        print(json.dumps({"hit": h.int().tolist(), "vel": (v * 127).round().int().tolist()}))
+        return
+
+    from hit_generator import sample_variation
     model = load_first_model(device=args.device, debug=debug)
-
-    cache_path = resolve_seed_cache_path()
-    cached = None
-    
-    if args.keep_seed_input:
-        cached = load_seed_input(cache_path)
-        if cached is None:
-            log(debug, "keep_seed_input=1 but no cache yet; generating one.")
+    if args.seed_velocities is not None:
+        values = args.seed_velocities
+        if len(values) != args.bars * args.steps_per_bar or any(
+                type(v) is not int or not 0 <= v <= 127 for v in values):
+            raise ValueError("Invalid seed velocities")
+        ref_vel = torch.tensor(values, dtype=torch.float32) / 127
+        ref_hit = (ref_vel > 0).float()
+    else:
+        # Preserve the standalone CLI's legacy seed cache.
+        cache_path = resolve_seed_cache_path()
+        cached = load_seed_input(cache_path) if args.keep_seed_input else None
+        if cached is not None:
+            ref_hit, ref_vel, _ = cached
         else:
-            ref_hit, ref_vel, meta = cached
-            log(debug, f"Using cached seed input from {cache_path} meta={meta}")
-    
-    if (not args.keep_seed_input) or (cached is None):
-        # Generate/pick a new seed input
-        if args.gen_from_midi:
-            ref_hit, ref_vel = pick_random_nonempty_sample_from_midi_folder(
-                midi_dir=args.midi_dir,
-                bars=args.bars,
-                steps_per_bar=args.steps_per_bar,
-                debug=debug,
-                nearest=model.variation_version == 2,
-            )
-            meta = {
-                "source": "midi",
-                "midi_dir": args.midi_dir,
-                "bars": args.bars,
-                "steps_per_bar": args.steps_per_bar,
-            }
-        else:
-            ref_hit, ref_vel = generate_random_single_voice_sample(
-                n_hits=args.n_hits,
-                vel_lo=args.vel_lo,
-                vel_hi=args.vel_hi,
-                cfg=RandomMidiInputConfig(bars=args.bars, steps_per_bar=args.steps_per_bar),
-            )
-            meta = {
-                "source": "params",
-                "n_hits": args.n_hits,
-                "vel_lo": args.vel_lo,
-                "vel_hi": args.vel_hi,
-                "bars": args.bars,
-                "steps_per_bar": args.steps_per_bar,
-            }
-    
-        # Always save "latest seed input" (so OFF updates it, ON can later lock it)
-        save_seed_input(cache_path, ref_hit, ref_vel, meta=meta)
-        log(debug, f"Saved seed input cache -> {cache_path} meta={meta}")
+            if args.gen_from_midi:
+                values, _ = pick_velocity_lane(args.midi_dir, args.bars, args.steps_per_bar,
+                                            debug, model.variation_version == 2)
+                ref_vel = torch.tensor(values, dtype=torch.float32) / 127
+                ref_hit = (ref_vel > 0).float()
+            else:
+                ref_hit, ref_vel = random_seed(args)
+            save_seed_input(cache_path, ref_hit, ref_vel, meta=vars(args))
 
     log(debug, f"Running sample_variation: edit_fraction={args.edit_fraction} n_iters={args.n_iters} temp={args.temperature_hit}")
 

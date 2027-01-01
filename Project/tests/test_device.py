@@ -51,7 +51,16 @@ class DeviceTests(unittest.TestCase):
             self.assertIn(outlet, range(self.boxes[source]['numoutlets']))
             self.assertIn(inlet, range(self.boxes[dest]['numinlets']))
             edges.add((source, dest))
-        # MIDI through, Generate → Node → Live, Voice Select and Lock Seed.
-        for path in [(1, 2), (10, 3, 8, 6, 4), (22, 15, 14, 12, 13, 3), (39, 48, 3)]:
+        # MIDI through, Next Rhythm → Node → Live, Voice Select and silent dial resets.
+        for path in [(1, 2), (10, 3, 8, 6, 4), (22, 15, 14, 12, 13, 3), (10, 50, 18), (10, 50, 21), (10, 50, 23),
+                     (18, 51, 60, 61, 52, 21), (18, 51, 60, 61, 52, 23), (10, 54, 60, 61, 52),
+                     (56, 57, 3), (56, 58, 59, 18), (56, 60, 61, 52)]:
             for a, b in zip(path, path[1:]):
                 self.assertIn((f'obj-{a}', f'obj-{b}'), edges)
+        self.assertEqual(self.boxes['obj-50']['text'], 'set 0')
+        self.assertEqual(self.boxes['obj-21']['saved_attribute_attributes']['valueof']['parameter_mmin'], 0)
+        self.assertNotIn('Lock Seed', str(self.patch))
+        self.assertEqual(self.patch['devicewidth'], 305)
+        for box in self.boxes.values():
+            x, _, width, _ = box['patching_rect']
+            self.assertLessEqual(x + width, self.patch['devicewidth'])

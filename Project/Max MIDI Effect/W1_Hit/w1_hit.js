@@ -16,9 +16,6 @@ const CFG = {
   bars: 8,
   stepsPerBar: 16,
 
-  edit_fraction: 0.30,   // VARIATION default
-  n_iters: 8,            // FILL DEPTH default
-  temperature_hit: 0.85,
   sigma_floor: 0.08,
   device: "cpu",
 
@@ -30,7 +27,7 @@ const CFG = {
 
   applyToClip: 1,
   quantizeAnchor: 1,
-  debug: 1,
+  debug: 0,
 
   // log controls
   logStdout: 1,
@@ -41,14 +38,20 @@ const CFG = {
 const SCRIPT_PATH = path.join(__dirname, CFG.scriptName);
 
 // ---------------- STATE ----------------
-let variation = CFG.edit_fraction;
-let fillDepth = CFG.n_iters;
-let temperature = CFG.temperature_hit;
+let variation = 0;
+let fillDepth = 0;
+let temperature = 0;
 let genFromMidi = true;
 let nHits = 24;              // 1..128
 let velLo = 40;              // 0..127
 let velHi = 110;             // 0..127
-let keepSeedInput = false; 
+// Each device owns its original source, even when several tracks run together.
+let seed = null;
+let rawMode = false;
+let loadingSource = false;
+let editTimer = null;
+let editRevision = 0;
+let editProcess = null;
 
 let lastAnchor = {
   have: false,
@@ -91,26 +94,29 @@ function clamp(x, lo, hi, fallback) {
   return Math.max(lo, Math.min(hi, n));
 }
 
-function buildPythonArgs() {
+function buildPythonArgs(sourceOnly) {
   const args = [
     SCRIPT_PATH,
     "--midi_dir", CFG.midiDir,
     "--bars", String(CFG.bars),
     "--steps_per_bar", String(CFG.stepsPerBar),
     "--edit_fraction", String(variation),
-    "--n_iters", String(fillDepth),
+    "--n_iters", String(Math.max(1, fillDepth)),
     "--temperature_hit", String(temperature),
     "--sigma_floor", String(CFG.sigma_floor),
     "--device", CFG.device,
-    "--debug", "1",
+    "--debug", String(CFG.debug),
   ];
 
-  if (keepSeedInput) {
-    args.push("--keep_seed_input");
+  if (!sourceOnly) {
+    args.push("--seed_velocities", JSON.stringify(seed.vel));
+    return args;
   }
+  args.push("--source_only");
 
   if (genFromMidi) {
     args.push("--gen_from_midi");
+    if (seed) args.push("--previous_velocities", JSON.stringify(seed.vel));
   } else {
     args.push(
       "--n_hits", String(nHits),
@@ -152,15 +158,15 @@ function wireLineLogger(stream, label) {
   });
 }
 
-function runPython() {
+function runPython(sourceOnly) {
   return new Promise((resolve, reject) => {
-    const args = buildPythonArgs();
+    const args = buildPythonArgs(sourceOnly);
 
     // Big debugging header
     dpost(`CWD(node)=${process.cwd()}`);
     dpost(`__dirname=${__dirname}`);
     dpost(`SCRIPT_PATH=${SCRIPT_PATH} exists=${exists(SCRIPT_PATH)}`);
-    dpost(`args=${JSON.stringify(args)}`);
+
     const frozen = exists(getFrozenRuntime());
     const pythonPath = frozen ? getFrozenRuntime() : getBundledPython();
     dpost(`pythonPath=${pythonPath} exists=${exists(pythonPath)}`);
@@ -178,6 +184,7 @@ function runPython() {
       env: { ...process.env, W1_HIT_DEVICE_ROOT: __dirname },
     });
 
+    if (!sourceOnly) editProcess = p;
     let out = "";
     let err = "";
 
@@ -245,7 +252,7 @@ function runInstallerIfNeeded() {
   child.on("close", (code) => {
     installInProgress = false;
     maxApi.post(code === 0
-      ? "[w1_hit] Install complete. You can now click Generate."
+      ? "[w1_hit] Install complete. You can now click Next Rhythm."
       : "[w1_hit] Install failed. Run the installer manually to see the error.");
   });
 }
@@ -272,50 +279,95 @@ function toNotes(hit, vel) {
   return notes;
 }
 
-// ---------------- GENERATE ----------------
-let generationInProgress = false;
+function sendRhythm(json) {
+  // Validate expected output shape early
+  if (!json || !Array.isArray(json.hit) || !Array.isArray(json.vel)) {
+    throw new Error(`Bad JSON shape: expected {hit:[...], vel:[...]}, got: ${JSON.stringify(json).slice(0, 400)}`);
+  }
 
-async function generate() {
-  if (generationInProgress) {
-    maxApi.post("[w1_hit] Generation is already running.");
+  const steps = CFG.bars * CFG.stepsPerBar;
+  if (json.hit.length !== steps || json.vel.length !== steps ||
+      json.hit.some((v) => v !== 0 && v !== 1) ||
+      json.vel.some((v) => !Number.isInteger(v) || v < 0 || v > 127)) {
+    throw new Error("Invalid generated notes; the clip was left unchanged.");
+  }
+  let notes;
+  if (rawMode && genFromMidi) {
+    if (!Array.isArray(json.raw) || !json.raw.length || json.raw.some(note =>
+      !Number.isFinite(note.start_time) || note.start_time < 0 ||
+      !Number.isFinite(note.duration) || note.duration <= 0 ||
+      !Number.isInteger(note.velocity) || note.velocity < 1 || note.velocity > 127)) {
+      throw new Error("Missing or invalid raw MIDI notes. The clip was left unchanged.");
+    }
+    notes = json.raw.map(({ start_time, duration, velocity }) => ({
+      pitch: lastAnchor.pitch, start_time, duration, velocity, mute: 0,
+    }));
+  } else {
+    notes = toNotes(json.hit, json.vel);
+  }
+
+  maxApi.outlet(["hitvel", JSON.stringify(json)]);
+  maxApi.outlet(["notes", JSON.stringify(notes)]);
+
+  if (CFG.applyToClip) {
+    // NOTE: delete/add are done via clipcmd downstream
+    const delPitch = lastAnchor.have ? lastAnchor.pitch : CFG.pitch;
+    maxApi.outlet(["clipcmd", "remove_notes_pitch_span", delPitch, 0, 9999]);
+    maxApi.outlet(["clipcmd", "add_new_notes", JSON.stringify({ notes })]);
+  }
+}
+
+function reportError(error) {
+  maxApi.post("[w1_hit] " + error.message);
+  maxApi.outlet(["error", error.message]);
+}
+
+function cancelEdit() {
+  editRevision++;
+  clearTimeout(editTimer);
+  if (editProcess) {
+    editProcess.kill();
+    editProcess = null;
+  }
+}
+
+function updateVariation() {
+  cancelEdit();
+  if (!seed || loadingSource || rawMode) return;
+  if (variation === 0) {
+    sendRhythm(seed);
     return;
   }
-  generationInProgress = true;
-  dpost(`generate() variation=${variation} fillDepth=${fillDepth} temperature=${temperature}`);
 
+  // Coalesce dial movement and ignore results from superseded requests.
+  const revision = editRevision;
+  editTimer = setTimeout(async () => {
+    try {
+      const result = await runPython(false);
+      if (revision === editRevision) sendRhythm(result);
+    } catch (error) {
+      if (revision === editRevision) reportError(error);
+    } finally {
+      if (revision === editRevision) editProcess = null;
+    }
+  }, 180);
+}
+
+async function nextRhythm() {
+  cancelEdit();
+  variation = temperature = fillDepth = 0;
+  if (loadingSource) return;
+  loadingSource = true;
   try {
-    const json = await runPython();
-
-    // Validate expected output shape early
-    if (!json || !Array.isArray(json.hit) || !Array.isArray(json.vel)) {
-      throw new Error(`Bad JSON shape: expected {hit:[...], vel:[...]}, got: ${JSON.stringify(json).slice(0, 400)}`);
-    }
-
-    const steps = CFG.bars * CFG.stepsPerBar;
-    if (json.hit.length !== steps || json.vel.length !== steps ||
-        json.hit.some((v) => v !== 0 && v !== 1) ||
-        json.vel.some((v) => !Number.isInteger(v) || v < 0 || v > 127)) {
-      throw new Error("Invalid generated notes; the clip was left unchanged.");
-    }
-    const notes = toNotes(json.hit, json.vel);
-
-    maxApi.outlet(["hitvel", JSON.stringify(json)]);
-    maxApi.outlet(["notes", JSON.stringify(notes)]);
-
-    if (CFG.applyToClip) {
-      // NOTE: delete/add are done via clipcmd downstream
-	  const delPitch = lastAnchor.have ? lastAnchor.pitch : CFG.pitch;
-	  maxApi.outlet(["clipcmd", "remove_notes_pitch_span", delPitch, 0, 9999]);
-      maxApi.outlet(["clipcmd", "add_new_notes", JSON.stringify({ notes })]);
-    }
-  } catch (e) {
-    // DO NOT crash node.script — report error instead
-    const msg = (e && e.message) ? e.message : String(e);
-    dpost("ERROR: " + msg);
-    maxApi.outlet(["error", msg]);
+    const source = await runPython(true);
+    sendRhythm(source);
+    seed = source;
+  } catch (error) {
+    reportError(error);
   } finally {
-    generationInProgress = false;
+    loadingSource = false;
   }
+  if (variation > 0 && seed) updateVariation();
 }
 
 // Installation is explicit: opening a set must not install system software.
@@ -327,24 +379,43 @@ if (!haveRuntime()) {
 maxApi.post("[w1_hit] variation model ready");
 maxApi.outlet("ready");
 
+maxApi.addHandler("raw", (v) => {
+  const enabled = !!Number(v);
+  if (enabled === rawMode) return;
+  cancelEdit();
+  rawMode = enabled;
+  variation = temperature = fillDepth = 0;
+  if (seed && !loadingSource) {
+    try {
+      sendRhythm(seed);
+    } catch (error) {
+      reportError(error);
+    }
+  }
+});
+
 maxApi.addHandler("variation", (v) => {
-  variation = clamp(v, 0, 1, variation);
-  dpost("variation → " + variation);
+  if (rawMode) return;
+  const next = clamp(v, 0, 1, variation);
+  if (next === variation) return;
+  variation = next;
+  updateVariation();
 });
 
 maxApi.addHandler("fill_depth", (v) => {
-  fillDepth = Math.round(clamp(v, 1, 32, fillDepth));
-  dpost("fill_depth → " + fillDepth);
+  if (rawMode) return;
+  const next = Math.round(clamp(v, 0, 16, fillDepth));
+  if (next === fillDepth) return;
+  fillDepth = next;
+  if (variation > 0) updateVariation();
 });
 
 maxApi.addHandler("temperature", (v) => {
-  temperature = clamp(v, 0.1, 2.0, temperature);
-  dpost("temperature → " + temperature);
-});
-
-maxApi.addHandler("keep_seed_input", (v) => {
-  keepSeedInput = !!Number(v);
-  dpost("keep_seed_input → " + keepSeedInput);
+  if (rawMode) return;
+  const next = clamp(v, 0, 1, temperature);
+  if (next === temperature) return;
+  temperature = next;
+  if (variation > 0) updateVariation();
 });
 
 maxApi.addHandler("anchor_pitch", (pitch, vel) => {
@@ -384,5 +455,5 @@ maxApi.addHandler("vel_hi", (v) => {
 	
 maxApi.addHandler("install_deps", runInstallerIfNeeded);
 
-maxApi.addHandler("bang", generate);
-maxApi.addHandler("int", (n) => { if (n) generate(); });
+maxApi.addHandler("bang", nextRhythm);
+maxApi.addHandler("int", (n) => { if (n) return nextRhythm(); });

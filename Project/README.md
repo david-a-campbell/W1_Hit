@@ -51,8 +51,8 @@ In Live, open **User Library → Presets → MIDI Effects → Max MIDI Effect �
 
 1. Create an **eight-bar MIDI clip in 4/4** on the device's track and open it in Clip View. Duplicate an existing clip before experimenting.
 2. Enable **Voice Select**, then send the desired drum note into the device from a MIDI keyboard or Live's computer MIDI keyboard. Enable the track's MIDI input/monitoring as needed. Voice Select turns off after the note; without a selection, the target is MIDI note **36**.
-3. For a starting point, set **Variation** to **0.30**, **Iterations** to **8**, and **Temperature** to **0.85**. Leave **Lock Seed** off for a new seed, or turn it on to reuse the previous seed.
-4. Click the large **center circle** to generate. Wait for generation to finish, then play the clip in Live to hear it through your instrument.
+3. Click **Next Rhythm** to write a source rhythm directly to the clip. This resets all three knobs to zero.
+4. Raise **Variation** to enable **Temperature** and **Iterations**. Adjusting any enabled knob updates the clip from the same original rhythm. Return Variation to zero to restore it.
 
 The seed comes from a random pitch lane in the bundled or personal MIDI files, **not from the clip you selected in Live**. The selected Live clip receives the result. No MIDI import or model setup is needed for the bundled device.
 
@@ -64,10 +64,10 @@ The seed comes from a random pitch lane in the bundled or personal MIDI files, *
 | --- | --- |
 | Variation | Sets how much of the seed can change. |
 | Temperature | Controls sampling randomness. |
-| Iterations | Sets the number of refinement passes. |
+| Iterations | Sets the number of refinement passes. Zero uses one pass when Variation is active. |
 | Voice Select | Uses the next incoming drum note to choose the output pitch. |
-| Lock Seed | Reuses the previous seed rhythm; it does not freeze the generated output. |
-| Center circle | Generates a rhythm and writes it to the current MIDI clip. |
+| Raw | Plays the current source lane with its original timing, note lengths and velocities. All three knobs reset and stay disabled until you switch Raw off to restore the cleaned seed. |
+| Next Rhythm | Picks a fresh source without model inference and resets the knobs. |
 
 ![W1 Hit controls](assets/images/w1_hit_annotated.png)
 
@@ -78,7 +78,7 @@ Factory seeds remain in `W1_Hit/w1_hit_infer/MIDI/` and may be replaced by an up
 - **macOS:** `~/Library/Application Support/W1 Hit/MIDI/`
 - **Windows:** `%LOCALAPPDATA%\W1 Hit\MIDI\`
 
-Normal generation reads both factory and personal MIDI seeds, including subfolders. The selected Live clip is still the output destination, not a seed. The seed cache also lives outside the device, so updates preserve Lock Seed history. Advanced users can override the personal-data root with `W1_HIT_USER_DATA`.
+Normal generation reads both factory and personal MIDI seeds, including subfolders. The selected Live clip is still the output destination, not a seed. Each running device keeps its own source in memory. Click Next Rhythm after loading the device to select one. Advanced users can override the personal-data root with `W1_HIT_USER_DATA`.
 
 Before updating an older installation, the installer compares its factory MIDI manifest with the old MIDI folder. Unknown or modified files are copied to the personal folder. Colliding filenames are preserved with a hash suffix. A full backup of the previous device is retained in a hidden `.W1_Hit-backup-…` sibling folder in the User Library. Keep it until you verify the update; it can occupy substantial disk space because it includes the old runtime. Existing personal MIDI is never replaced or removed by this installer.
 
@@ -90,7 +90,7 @@ Before updating an older installation, the installer compares its factory MIDI m
 | --- | --- |
 | Missing Python or dependency error | Close Live and rerun the current installer, selecting the same User Library. The normal installer includes its own runtime; no separate Python setup is needed. |
 | W1 Hit is missing from Live’s browser | Confirm the installer used the same User Library configured in Live. Look under Presets → MIDI Effects → Max MIDI Effect → W1_Hit. |
-| No notes appear | Select an editable MIDI clip in Clip View and check the target pitch. An empty generated rhythm is also possible; try another seed with Lock Seed off. |
+| No notes appear | Select an editable MIDI clip in Clip View and check the target pitch. An empty generated rhythm is also possible; click Next Rhythm for another seed. |
 | Notes appear but there is no sound | Check the instrument/Drum Rack, the selected drum pitch, and the clip's loop length. Play the clip to hear the generated notes. |
 | Voice Select does not respond | Check that the track receives MIDI and that notes reach W1 Hit. |
 | Moving to another computer | Run the installer for that computer’s processor and OS. Copy your personal MIDI folder separately. |

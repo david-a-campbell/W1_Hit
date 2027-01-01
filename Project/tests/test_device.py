@@ -66,3 +66,13 @@ class DeviceTests(unittest.TestCase):
         for box in self.boxes.values():
             x, _, width, _ = box['patching_rect']
             self.assertLessEqual(x + width, self.patch['devicewidth'])
+
+    def test_title_info_view(self):
+        for label, control in [(49, 10), (16, 22), (55, 56), (37, 35)]:
+            title = self.boxes[f'obj-{label}']
+            target = self.boxes[f'obj-{control}']
+            region, = [box for box in self.boxes.values() if box['maxclass'] == 'ubutton'
+                       and box['patching_rect'] == title['patching_rect']]
+            for key in ('annotation_name', 'annotation'):
+                self.assertEqual(region[key], target[key])
+            self.assertFalse(region.get('hint'))

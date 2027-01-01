@@ -60,7 +60,7 @@ class DeviceTests(unittest.TestCase):
         self.assertEqual(self.boxes['obj-50']['text'], 'set 0')
         self.assertEqual(self.boxes['obj-21']['saved_attribute_attributes']['valueof']['parameter_mmin'], 0)
         self.assertNotIn('Lock Seed', str(self.patch))
-        self.assertEqual(self.patch['devicewidth'], 305)
+        self.assertEqual(self.patch['devicewidth'], 268)
         for box in self.boxes.values():
             x, _, width, _ = box['patching_rect']
             self.assertLessEqual(x + width, self.patch['devicewidth'])

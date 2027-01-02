@@ -66,6 +66,12 @@ function follow(state) {
     }
 }
 
+function manualEdit(state) {
+    // Keep the selected source across piano-roll edits, including an empty lane.
+    // A recognized history entry belongs to Undo/Redo and takes precedence.
+    return active && active.token && state && active.lane === state.lane && !match(state);
+}
+
 function restore(state) {
     active = state;
     pending = null;
@@ -78,7 +84,14 @@ function reconcile() {
     try {
         var state = snapshot();
         follow(state);
-        if (!same(active, state) && (state || active)) restore(state);
+        if (same(active, state) || (!state && !active)) return;
+        if (manualEdit(state)) {
+            state.token = active.token;
+            state.edited = true;
+            active = state;
+            return;
+        }
+        restore(state);
     } catch (error) {
         restore(null);
         post("[w1_hit] " + error + "\n");
@@ -112,8 +125,19 @@ function replace_lane(token, source, raw, expected, value, payload) {
     try {
         var state = snapshot();
         var fresh = token === source;
-        var allowed = fresh ? pending && pending.token === token && same(pending.before, state)
-                            : expected && same(active, state) && active.token === expected;
+        var allowed;
+        if (fresh) {
+            allowed = pending && pending.token === token && same(pending.before, state);
+        } else {
+            var unchanged = same(active, state);
+            var edited = unchanged ? active.edited : manualEdit(state);
+            if (edited && raw && active.token === expected) {
+                // Reject a Raw toggle without losing the seed for the next variation.
+                outlet(0, "restore_seed", active.token);
+                return;
+            }
+            allowed = expected && active && active.token === expected && (unchanged || edited);
+        }
         if (!allowed || pitch !== value) {
             restore(state);
             return;

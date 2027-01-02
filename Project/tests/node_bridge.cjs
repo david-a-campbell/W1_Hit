@@ -232,6 +232,22 @@ function harness(installed = true, frozen = false) {
   live.handlers.variation(0);
   flush();
   assert.equal(notes[0].velocity, 91, 'variation restores the original seed');
+  const manual = notes.map(n => ({ ...n, velocity: 13 }));
+  navigate(manual);
+  live.handlers.variation(0.55);
+  await settle();
+  assert.equal(JSON.parse(live.calls.at(-1).args.at(-1))[0], 91);
+  const afterManual = live.children.at(-1);
+  notes[0].velocity = 14; // A second edit before the observer runs.
+  afterManual.stdout.emit('data', JSON.stringify(original));
+  afterManual.emit('close', 0);
+  await Promise.resolve();
+  flush();
+  assert.equal(notes[0].velocity, 90, 'variation replaces manual edits');
+  navigate([]);
+  live.handlers.variation(0);
+  flush();
+  assert.equal(notes[0].velocity, 91, 'zero restores the seed after clearing the lane');
   const beforeManual = writes;
   notes[0].velocity = 13;
   live.handlers.raw(1);

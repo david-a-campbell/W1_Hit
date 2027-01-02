@@ -68,7 +68,10 @@ def main():
     from tkinter import filedialog, messagebox, ttk
     root = tk.Tk()
     root.title('Install W1 Hit')
-    root.geometry('640x310')
+    width, height = 640, 310
+    x = max(0, (root.winfo_screenwidth() - width) // 2)
+    y = max(0, (root.winfo_screenheight() - height) // 2)
+    root.geometry(f'{width}x{height}+{x}+{y}')
     frame = ttk.Frame(root, padding=22)
     frame.pack(fill='both', expand=True)
     ttk.Label(frame, text='Install W1 Hit', font=('', 22, 'bold')).pack(anchor='w')
@@ -95,8 +98,8 @@ def main():
         ok, result = results.pop()
         button.configure(state='normal')
         if ok:
-            status.set(f'Installed. Load {DEVICE_FILE} in Ableton Live.\nPersonal MIDI: ' + result['user_midi'])
-            messagebox.showinfo('W1 Hit installed', f'Installation complete. Your MIDI files are preserved.\n\nOpen {DEVICE_FILE} in Ableton Live.\n' + result['device'])
+            status.set('')
+            messagebox.showinfo('', 'W1 Hit Installation Complete', parent=root)
             root.destroy()
         else:
             status.set('Installation did not complete.')

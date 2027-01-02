@@ -102,7 +102,7 @@ class UserMidiTests(unittest.TestCase):
         self.assertEqual((target / 'w1_hit.js').read_text(), 'device')
         self.assertEqual(json.loads((self.root / 'personal/last-install.json').read_text())['device'], str(target))
 
-    def test_new_install_and_legacy_set_compatibility(self):
+    def test_v1_and_mixed_upgrades_archive_legacy_device_once(self):
         p = payload(self.root)
         library = self.root / 'Library'
         library.mkdir()
@@ -110,10 +110,12 @@ class UserMidiTests(unittest.TestCase):
         self.assertEqual([f.name for f in target.glob('*.amxd')], ['W1 HIT v2.amxd'])
         old = target / 'w1_hit.amxd'
         (target / 'W1 HIT v2.amxd').rename(old)
-        old.write_bytes(b'original device')
         for _ in range(2):
+            old.write_bytes(b'original device')
             install(p, library)
-            self.assertEqual(old.read_bytes(), b'original device')
+            self.assertFalse(old.exists())
+            backups = list((self.root / 'personal/Backups').rglob('w1_hit.amxd'))
+            self.assertEqual([file.read_bytes() for file in backups], [b'original device'])
             self.assertEqual((target / 'W1 HIT v2.amxd').read_bytes(), b'device')
 
     def test_unrelated_folder_is_not_removed(self):

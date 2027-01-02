@@ -107,6 +107,25 @@ def preserve_midi(old_device, manifest):
     return copied
 
 
+def archive_legacy_device(target):
+    """Keep the v1 patch available for relinking outside Live's device browser."""
+    legacy = target / LEGACY_DEVICE_FILE
+    if legacy.is_symlink() or not legacy.is_file():
+        return None
+    checksum = digest(legacy)
+    folder = user_data_dir() / 'Backups' / ('v1-' + checksum[:16])
+    folder.mkdir(parents=True, exist_ok=True)
+    backup = folder / LEGACY_DEVICE_FILE
+    if not backup.exists():
+        with tempfile.TemporaryDirectory(dir=folder) as temp:
+            staged = Path(temp) / LEGACY_DEVICE_FILE
+            shutil.copy2(legacy, staged)
+            staged.replace(backup)
+    if backup.is_symlink() or digest(backup) != checksum:
+        raise RuntimeError(f'Cannot verify the previous W1 Hit device backup: {backup}')
+    return backup
+
+
 def install(payload, library):
     payload = validate_payload(payload)
     library = Path(library).expanduser().resolve()
@@ -132,11 +151,7 @@ def install(payload, library):
     try:
         # Framework symlinks are part of the signed macOS runtime layout.
         shutil.copytree(payload, stage / 'W1_Hit', symlinks=True)
-        # Existing Live Sets can reference the original filename. Keep that
-        # patch only on upgrades, sharing the same scripts, runtime and MIDI.
-        legacy = target / LEGACY_DEVICE_FILE
-        if legacy.is_file() and not legacy.is_symlink():
-            shutil.copy2(legacy, stage / 'W1_Hit' / LEGACY_DEVICE_FILE)
+        archive_legacy_device(target)
         migrated = preserve_midi(target, manifest)
         user_midi_dir().mkdir(parents=True, exist_ok=True)
         old_cache = target / 'w1_hit_infer/Loader/seed_input_cache.pt'

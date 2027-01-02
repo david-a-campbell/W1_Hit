@@ -41,7 +41,9 @@ def self_test():
         custom.write_bytes(b'private user seed for migration test')
         result = install(payload, library)
         assert (Path(result['user_midi']) / custom.name).read_bytes() == b'private user seed for migration test'
-        assert result['backup'] and Path(result['backup']).exists()
+        parent = Path(result['device']).parent
+        assert not list(parent.glob('.W1_Hit-*'))
+        assert not custom.parent.exists()
         runtime = Path(result['device']) / 'runtime/w1-hit-inference' / ('w1-hit-inference.exe' if sys.platform == 'win32' else 'w1-hit-inference')
         env = dict(os.environ)
         env.pop('W1_HIT_DEVICE_ROOT', None)

@@ -82,7 +82,7 @@ class UserMidiTests(unittest.TestCase):
         self.assertTrue(any(p.read_bytes() == b'mine' for p in user_midi_dir().glob('mine-migrated-*.mid')))
         self.assertEqual(preserve_midi(old, manifest), [])
 
-    def test_upgrade_preserves_personal_files_and_retains_old_device_backup(self):
+    def test_upgrade_preserves_personal_files_and_removes_old_device(self):
         p = payload(self.root)
         library = self.root / 'custom external User Library'
         library.mkdir()
@@ -91,9 +91,14 @@ class UserMidiTests(unittest.TestCase):
         custom = target / 'w1_hit_infer/MIDI/custom.mid'
         custom.write_bytes(b'personal')
         (target / 'w1_hit.js').write_text('old version')
-        second = install(p, library)
+        (p / 'w1_hit_infer/MIDI').rmdir()
+        with ZipFile(p / 'w1_hit_infer/MIDI.zip', 'w') as z:
+            z.writestr('seed.mid', b'factory')
+        install(p, library)
         self.assertEqual((user_midi_dir() / 'custom.mid').read_bytes(), b'personal')
-        self.assertEqual((Path(second['backup']) / 'w1_hit.js').read_text(), 'old version')
+        self.assertFalse(custom.parent.exists())
+        self.assertTrue(custom.parent.with_suffix('.zip').is_file())
+        self.assertEqual(list(target.parent.iterdir()), [target])
         self.assertEqual((target / 'w1_hit.js').read_text(), 'device')
         self.assertEqual(json.loads((self.root / 'personal/last-install.json').read_text())['device'], str(target))
 
@@ -110,6 +115,16 @@ class UserMidiTests(unittest.TestCase):
             install(p, library)
             self.assertEqual(old.read_bytes(), b'original device')
             self.assertEqual((target / 'W1 HIT v2.amxd').read_bytes(), b'device')
+
+    def test_unrelated_folder_is_not_removed(self):
+        p = payload(self.root)
+        library = self.root / 'Library'
+        target = library / 'Presets/MIDI Effects/Max MIDI Effect/W1_Hit'
+        target.mkdir(parents=True)
+        (target / 'notes.txt').write_text('keep')
+        with self.assertRaisesRegex(RuntimeError, 'Cannot identify'):
+            install(p, library)
+        self.assertEqual((target / 'notes.txt').read_text(), 'keep')
 
     def test_failed_swap_restores_old_device(self):
         p = payload(self.root)

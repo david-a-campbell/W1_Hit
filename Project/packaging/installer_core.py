@@ -117,6 +117,11 @@ def install(payload, library):
     target = parent / 'W1_Hit'
     if target.is_symlink():
         raise RuntimeError('The existing W1_Hit device is a symlink. Choose its actual library.')
+    if target.exists():
+        if not any((target / name).is_file() for name in (DEVICE_FILE, LEGACY_DEVICE_FILE)):
+            raise RuntimeError(f'Cannot identify an existing W1 Hit installation in {target}')
+        if any(path.resolve().is_relative_to(target.resolve()) for path in (user_data_dir(), user_midi_dir())):
+            raise RuntimeError('Move personal W1 Hit data outside the device folder before updating.')
     baseline = payload / 'install/legacy-midi-manifest.json'
     manifest = json.loads((baseline if baseline.exists() else payload / 'install/bundled-midi-manifest.json').read_text())
     previous_manifest = target / 'install/bundled-midi-manifest.json'
@@ -139,7 +144,7 @@ def install(payload, library):
         if old_cache.is_file() and not old_cache.is_symlink() and not new_cache.exists():
             shutil.copy2(old_cache, new_cache)
         if target.exists():
-            backup = parent / ('.W1_Hit-backup-' + uuid.uuid4().hex)
+            backup = parent / ('.W1_Hit-updating-' + uuid.uuid4().hex)
             target.rename(backup)
         try:
             (stage / 'W1_Hit').rename(target)
@@ -149,8 +154,13 @@ def install(payload, library):
             raise
     finally:
         shutil.rmtree(stage, ignore_errors=True)
-    result = {'device': str(target), 'user_midi': str(user_midi_dir()), 'migrated': migrated,
-              'backup': str(backup) if backup else None}
+    # Keep rollback outside stage so a failed restore cannot erase the original.
+    if backup is not None:
+        try:
+            shutil.rmtree(backup)
+        except OSError as exc:
+            raise RuntimeError(f'W1 Hit was updated, but the previous version could not be removed from {backup}') from exc
+    result = {'device': str(target), 'user_midi': str(user_midi_dir()), 'migrated': migrated}
     data = user_data_dir()
     data.mkdir(parents=True, exist_ok=True)
     (data / 'last-install.json').write_text(json.dumps(result, indent=2) + '\n')

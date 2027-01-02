@@ -5,7 +5,11 @@ on:
       version:
         description: Installer version (e.g. 1.1.0)
         required: true
-        default: '1.1.0'
+        default: '2.0.0'
+      replace_installers:
+        description: Replace installers and checksums on the existing release for this version (main only)
+        type: boolean
+        default: false
   release:
     types: [published]
 permissions:
@@ -72,7 +76,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   publish:
-    if: github.event_name == 'release'
+    if: github.event_name == 'release' || (inputs.replace_installers && github.ref == 'refs/heads/main')
     needs: build
     runs-on: ubuntu-24.04
     permissions:
@@ -87,5 +91,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          RELEASE_TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$RELEASE_TAG" installers/* --clobber
+          RELEASE_TAG: ${{ github.event.release.tag_name || format('v{0}', inputs.version) }}
+        working-directory: installers
+        run: |
+          gh release view "$RELEASE_TAG" --json tagName
+          sha256sum --check *.sha256
+          gh release upload "$RELEASE_TAG" *.dmg *.exe *.sha256 --clobber
